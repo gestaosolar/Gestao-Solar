@@ -119,7 +119,8 @@ SO_LOGIN = (MEUGUARDA, TERMOVISION)
 #: link. Nada de endereço morto: `meuplano.meuwatt.com.br` saiu (morreu com o Railway; quem o registrasse receberia os
 #: passes do meuPlano).
 SISTEMAS: dict[str, tuple[str, frozenset[str]]] = {
-    "meuwatt": ("meuWatt", frozenset({"app.meuwatt.com.br"})),
+    # meuwatt.gestao.solar: o meuWatt de teste na KingHost (12/12/2026), que vira o endereço dele depois da virada
+    "meuwatt": ("meuWatt", frozenset({"app.meuwatt.com.br", "meuwatt.gestao.solar"})),
     "meuplano": ("meuPlano", frozenset({"app.meuplano.solar"})),
     "meuguarda": ("meuGuarda", frozenset({"meuguarda.gestao.solar", "meuguarda.177.153.20.214.sslip.io"})),
     # O meuGuarda também recebe a do TermoVision (12/11/2026, pedido do meuGuarda pela queixa do dono: "já estamos no
