@@ -99,6 +99,8 @@ class Settings(BaseSettings):
     meuguarda_web_url: str = "https://meuguarda.gestao.solar"
     #: O SITE do TermoVision (o botão "TermoVision" dos portões: a entrada pelo Gestão Solar fica em `/entrar.html`).
     termovision_web_url: str = "https://termovision.gestao.solar"
+    #: O SITE do minhaFatura (o botão "minhaFatura" dos portões; o passe volta para a raiz dele).
+    minhafatura_web_url: str = "https://fatura.gestao.solar"
     #: O helper de produção (VM do Gabriel, só pela VPN, http): o botão "helper" dos portões, com o passe do meuWatt.
     helper_web_url: str = "http://helper.gestao.solar"
     #: a API do TermoVision que o bot chama ("Processar <usina>", provisionar a conta) (app.termovision.tech saiu do DNS em 30/11/2026)
@@ -158,6 +160,9 @@ class Settings(BaseSettings):
     #: a chave do servidor do TermoVision quando ele repassa o login de uma pessoa (`X-Chave-Interna` com
     #: `X-Sistema: termovision`); a do meuGuarda é a `meuguarda_chave_interna`
     termovision_chave_interna: str = ""
+    #: a do minhaFatura (`X-Sistema: minhafatura`): a renovação da pessoa na porta dos sistemas e o envio da fatura ao
+    #: cliente pelo WhatsApp (`api/v1/interno_minhafatura.py`). Vazia = a porta recusa (401)
+    minhafatura_chave_interna: str = ""
     #: as do meuWatt e do meuPlano (`X-Sistema: meuwatt|meuplano`), para a porta dos sistemas (`interno_sistemas.py`):
     #: as usinas e a renovação da pessoa e o passe do TermoVision para o mapa embutido
     meuwatt_chave_interna: str = ""
@@ -232,7 +237,8 @@ class Settings(BaseSettings):
             raise RuntimeError("MEUGUARDA_CHAVE_INTERNA não pode ser igual à WHATSAPP_CHAVE_INTERNA.")
         # e cada sistema com a sua: a chave de um não fala pelo outro
         chaves = [c for c in (self.whatsapp_chave_interna, self.meuguarda_chave_interna, self.termovision_chave_interna,
-                              self.meuwatt_chave_interna, self.meuplano_chave_interna) if c]
+                              self.meuwatt_chave_interna, self.meuplano_chave_interna,
+                              self.minhafatura_chave_interna) if c]
         if len(chaves) != len(set(chaves)):
             raise RuntimeError("Duas portas internas com a mesma chave: cada sistema tem a sua (*_CHAVE_INTERNA).")
 

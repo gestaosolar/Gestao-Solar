@@ -1,7 +1,7 @@
 # Contrato do passe do GS (login único)
 
 24/11/2026, "Plano Casa GS" (o doc do Renan: https://claude.ai/artifact/A2gFXPrRHDWze9JLRp3FZg). O GS é o pai e o
-único autenticador: meuWatt, meuPlano, meuGuarda e TermoVision recebem a pessoa por um **passe** assinado pelo GS.
+único autenticador: meuWatt, meuPlano, meuGuarda, TermoVision e minhaFatura (desde 13/12/2026) recebem a pessoa por um **passe** assinado pelo GS.
 Quem muda este contrato avisa os outros terminais antes. O GS guarda o registro de cada passe entregue
 (`gs_acessos`, a auditoria dos acessos); o que a pessoa faz dentro de cada sistema fica no registro de lá.
 
@@ -9,12 +9,12 @@ Quem muda este contrato avisa os outros terminais antes. O GS guarda o registro 
 
 JWT RS256, assinado com a chave privada do GS (`GS_SSO_PRIVATE_KEY`); cada sistema confere com a pública, que já está
 configurada em todos, cada um na sua variável: `MW_GS_PUBLIC_KEY` (meuWatt), `MP_GS_PUBLIC_KEY` (meuPlano),
-`GS_SSO_PUBLIC_KEY` (meuGuarda), `TV_GS_SSO_PUBLIC_KEY` (TermoVision). Vale **2 minutos** e **uma vez** (`jti`).
+`GS_SSO_PUBLIC_KEY` (meuGuarda e minhaFatura), `TV_GS_SSO_PUBLIC_KEY` (TermoVision). Vale **2 minutos** e **uma vez** (`jti`).
 
 | Campo | O que é | Desde |
 | --- | --- | --- |
 | `iss` | `gestao-solar` | v1 |
-| `aud` | o sistema: `meuwatt`, `meuplano`, `meuguarda`, `termovision`. O de um não vale no outro | v1 |
+| `aud` | o sistema: `meuwatt`, `meuplano`, `meuguarda`, `termovision`, `minhafatura`. O de um não vale no outro | v1 |
 | `sub` | o número da conta no GS (texto). É a identidade; nunca o e-mail | v1 |
 | `jti`, `iat`, `exp` | uso único e validade | v1 |
 | `email`, `name` | o que o cadastro do GS diz | v1 |
@@ -25,9 +25,10 @@ configurada em todos, cada um na sua variável: `MW_GS_PUBLIC_KEY` (meuWatt), `M
 | `usinas` | as usinas que a pessoa vê, `[{"gs": 12, "id": <no sistema>}]`: no meuWatt o `id` é o slug, no meuPlano o id da usina, no meuGuarda e no TermoVision o número do GS. Para a O&M, só as da empresa da sessão (`empresa_id`); para o dono, as concedidas. Lista vazia = nenhuma | v2 |
 | `todas_as_usinas` | `true` para a plataforma (administrador, atendimento): vê todas, e o passe não leva a lista | v2 |
 | `usinas_fora` | `true` quando a lista não veio (o GS não conseguiu ler agora, ou ela passaria do teto de tamanho): NÃO é "nenhuma"; o sistema segue com a regra dele | v2 |
-| `portao` | `cliente`, `empresa`, `tecnico`, `painel` | meuGuarda e TermoVision |
-| `meuguarda` / `termovision` | se o gerente liberou o acesso (falso = recusar) | meuGuarda e TermoVision |
+| `portao` | `cliente`, `empresa`, `tecnico`, `painel` | meuGuarda, TermoVision e minhaFatura |
+| `meuguarda` / `termovision` / `minhafatura` | se o gerente liberou o acesso (falso = recusar) | meuGuarda, TermoVision e minhaFatura |
 | `meuplano_id` | o id da pessoa no meuPlano | TermoVision |
+| `empresa_nome` | o nome da empresa de `empresa_id` (não vai quando não há empresa: a plataforma) | minhaFatura |
 
 Os campos v2 vão em TODOS os passes; quem ainda não os usa segue com o que já lia. A regra de quem vê qual usina passa
 a ser do GS (decisão D1): o sistema que adotar `usinas` lê esta lista, nunca uma cópia.
@@ -126,6 +127,7 @@ TermoVision aceitam; acima de 4.000 caracteres de lista o GS manda `usinas_fora`
 | meuPlano | `POST /api/v1/meuacesso/auth/external/gestao-solar` | `app.meuplano.solar` |
 | meuGuarda | `POST /api/entrar/gs` | `meuguarda.gestao.solar` |
 | TermoVision | `POST /api/conta/gs` | `termovision.gestao.solar`, `app.termovision.tech` |
+| minhaFatura | `POST /api/entrar/gs` | `fatura.gestao.solar` |
 | helper | `POST /api/registry/login/gs` (o servidor do helper troca no `POST /auth/gestao-solar` do meuWatt) | `helper.gestao.solar`, `dev-helper.gestao.solar` (http, só pela VPN) |
 
 ## O que muda em cada sistema (fase 1)
@@ -136,6 +138,9 @@ TermoVision aceitam; acima de 4.000 caracteres de lista o GS manda `usinas_fora`
   O app do celular (meuPlano) e o app do PC (TermoVision) também.
 - **meuWatt:** guarda o login próprio e ganha o botão.
 - **meuGuarda:** já é só o GS; ganha a janelinha.
+- **minhaFatura** (13/12/2026): nasce só com o GS. O gerente libera a pessoa em oem-gs › Usuários
+  (`minhafatura_liberado`; sistema novo, todos nascem sem, a plataforma entra sempre); o papel dela lá (gerente,
+  operador, vendedor, cliente) é decidido lá. As usinas vão no passe como no meuGuarda (o número do GS).
 
 ## A volta conferida ao abrir
 

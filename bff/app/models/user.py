@@ -139,6 +139,10 @@ class User(Base):
     #: O ACESSO ao TermoVision (inspeção térmica) pelo "Entrar com o Gestão Solar", como o do meuGuarda: vai na asserção
     #: e o TermoVision recusa o falso. O que a pessoa vê lá é decidido lá. Migração `e4a6c8d0f2b4`.
     termovision_liberado: Mapped[bool] = mapped_column(Boolean, default=False, server_default="0")
+    #: O ACESSO ao minhaFatura (locação de usina com desconto na conta) pelo "Entrar com o Gestão Solar": vai na asserção
+    #: e o minhaFatura recusa o falso. O papel da pessoa lá (gerente, operador, vendedor, cliente) é decidido lá.
+    #: Sistema novo: todos nascem SEM, o gerente libera. Migração `d3f5a7b9c1e4`.
+    minhafatura_liberado: Mapped[bool] = mapped_column(Boolean, default=False, server_default="0")
     #: A senha que o bot pede antes de AÇÃO no equipamento (helper: ligar, desligar, gravar) — só
     #: números, 6 a 8, e nunca a de login. Ação do meuPlano (criar/fechar OS) confirma com SIM.
     senha_atuacao_hash: Mapped[str | None] = mapped_column(String(255), nullable=True)
@@ -171,6 +175,10 @@ class User(Base):
     @property
     def entra_no_termovision(self) -> bool:
         return self.perfil in (Perfil.ADMINISTRADOR, Perfil.ATENDIMENTO) or bool(self.termovision_liberado)
+
+    @property
+    def entra_no_minhafatura(self) -> bool:
+        return self.perfil in (Perfil.ADMINISTRADOR, Perfil.ATENDIMENTO) or bool(self.minhafatura_liberado)
 
     @property
     def bot_liberado(self) -> bool:

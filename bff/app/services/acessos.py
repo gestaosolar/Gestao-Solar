@@ -119,7 +119,8 @@ def chave_do_sistema(sistema: str) -> str:
     from app.core.config import get_settings
     s = get_settings()
     return {"meuguarda": s.meuguarda_chave_interna, "termovision": s.termovision_chave_interna,
-            "meuwatt": s.meuwatt_chave_interna, "meuplano": s.meuplano_chave_interna}.get(sistema, "")
+            "meuwatt": s.meuwatt_chave_interna, "meuplano": s.meuplano_chave_interna,
+            "minhafatura": s.minhafatura_chave_interna}.get(sistema, "")
 
 
 def repasse(request: Request | None) -> str | None:
@@ -387,6 +388,7 @@ def retrato(conta: User) -> dict:
     """O que é acesso numa conta, tirado antes da mudança para `diferencas` dizer o que mudou."""
     return {"ativo": conta.ativo, "perfil": conta.perfil.value, "email": conta.email, "telefone": conta.telefone,
             "atuacao": conta.senha_atuacao_hash, "meuguarda": conta.meuguarda_liberado,
+            "minhafatura": conta.minhafatura_liberado,
             **{c: getattr(conta, c) for c in _BOT}}
 
 
@@ -402,8 +404,9 @@ def diferencas(antes: dict, depois: dict) -> list[str]:
                            ("atuacao", "senha de atuação do bot", "a")):
         if antes[campo] != depois[campo]:
             d.append(f"{nome} " + ("apagad" if not depois[campo] else "definid" if not antes[campo] else "trocad") + a)
-    if antes["meuguarda"] != depois["meuguarda"]:
-        d.append(f"meuGuarda {'liberado' if depois['meuguarda'] else 'desligado'}")
+    for campo, nome in (("meuguarda", "meuGuarda"), ("minhafatura", "minhaFatura")):
+        if antes[campo] != depois[campo]:
+            d.append(f"{nome} {'liberado' if depois[campo] else 'desligado'}")
     for campo, nome in _BOT.items():
         if antes[campo] != depois[campo]:
             d.append(f"bot do WhatsApp, {nome}: {'ligado' if depois[campo] else 'desligado'}")
@@ -452,7 +455,7 @@ ACAO = {"entrou": "Entrou no GS", "passe": "Passe entregue ao sistema", "recusad
 ACAO_FALHOU = {"entrou": "Não entrou no GS", "passe": "O sistema recusou o passe", "senha": "Senha não trocada",
                "acesso": "Mudança de acesso falhou"}
 SISTEMA = {"gs": "Gestão Solar", "claude": "Conector do Claude", "meuwatt": "meuWatt", "meuplano": "meuPlano",
-           "meuguarda": "meuGuarda", "termovision": "TermoVision"}
+           "meuguarda": "meuGuarda", "termovision": "TermoVision", "minhafatura": "minhaFatura"}
 
 
 def aparelho_curto(ua: str | None) -> str:

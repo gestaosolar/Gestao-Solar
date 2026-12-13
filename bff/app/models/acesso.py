@@ -29,7 +29,7 @@ class AcessoGS(Base):
     #: não vê o que esta mudou (as usinas, as telas de cá)
     empresa_id: Mapped[int | None] = mapped_column(Integer, ForeignKey("gs_empresas.id", ondelete="SET NULL"),
                                                    nullable=True)
-    #: onde: gs (portal, app e painel), claude (o conector), meuwatt, meuplano, meuguarda, termovision
+    #: onde: gs (portal, app e painel), claude (o conector), meuwatt, meuplano, meuguarda, termovision, minhafatura
     sistema: Mapped[str] = mapped_column(String(20))
     ok: Mapped[bool] = mapped_column(Boolean, default=True, server_default="1")
     #: o porquê (o portão, a recusa) em palavras; nunca a senha

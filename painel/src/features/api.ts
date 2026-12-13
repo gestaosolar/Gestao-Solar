@@ -1280,6 +1280,8 @@ export type UsuarioDetalhado = {
   cameras_no_whatsapp_falta: string | null
   /** O acesso ao TermoVision pelo "Entrar com o Gestão Solar" (o que a pessoa vê lá é decidido lá). */
   termovision_liberado: boolean
+  /** O acesso ao minhaFatura pelo "Entrar com o Gestão Solar" (o papel da pessoa lá é decidido lá). */
+  minhafatura_liberado: boolean
   /** Tem a SENHA DE ATUAÇÃO que o bot pede antes de ação no equipamento (helper); o meuPlano confirma com Sim. */
   tem_senha_atuacao: boolean
   /** A pessoa do meuPlano a que o cadastro está ligado (nome), ou nulo: cadastro só daqui. */
@@ -1360,6 +1362,8 @@ export const editarContaDaEmpresa = (
     meuguarda_liberado?: boolean
     /** O acesso ao TermoVision pelo Gestão Solar. */
     termovision_liberado?: boolean
+    /** O acesso ao minhaFatura pelo Gestão Solar. */
+    minhafatura_liberado?: boolean
   } & Partial<Record<ProdutoDoBot, boolean>>,
 ) => apiEmpresa.patch<UsuarioDetalhado>(`/usuarios/${usuarioId}`, dados).then((r) => r.data)
 

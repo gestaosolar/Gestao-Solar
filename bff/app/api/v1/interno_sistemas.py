@@ -44,7 +44,8 @@ from app.models.plant import HistoricoDaUsina, PlantLink
 from app.models.user import Perfil, User
 from app.services import acessos, empresas, login_externo, pessoas
 
-NOMES = {"meuwatt": "meuWatt", "meuplano": "meuPlano", "meuguarda": "meuGuarda", "termovision": "TermoVision"}
+NOMES = {"meuwatt": "meuWatt", "meuplano": "meuPlano", "meuguarda": "meuGuarda", "termovision": "TermoVision",
+         "minhafatura": "minhaFatura"}
 _NAO = "Pessoa ou usina não encontrada."
 #: há quanto tempo a pessoa entrou no sistema pelo GS para ele pedir uma credencial por ela
 JANELA_DO_PASSE = timedelta(hours=12)

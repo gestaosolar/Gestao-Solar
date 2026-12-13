@@ -17,7 +17,8 @@ from app.models.integracao import Produto
 from app.models.plant import PlantLink
 from app.models.user import Perfil, User, UserPlantAccess, VinculoProduto
 
-CHAVES = {"meuguarda": "chave-mg", "meuwatt": "chave-mw", "meuplano": "chave-mp", "termovision": "chave-tv"}
+CHAVES = {"meuguarda": "chave-mg", "meuwatt": "chave-mw", "meuplano": "chave-mp", "termovision": "chave-tv",
+          "minhafatura": "chave-mf"}
 
 
 @pytest.fixture
@@ -102,6 +103,30 @@ def test_cada_sistema_com_a_sua_chave(http, cenario, monkeypatch):
     monkeypatch.setattr(get_settings(), "meuguarda_chave_interna", "")
     r = http.get("/api/v1/interno/usinas", headers=_h(g, chave="qualquer"))
     assert r.status_code == 401 and "CHAVE" not in r.json()["detail"]   # porta sem chave: fechada, sem dizer qual
+
+
+def test_a_renovacao_do_minhafatura_so_com_a_chave_dele_e_o_acesso_liberado(http, cenario, db):
+    from app.core.security import criar_token_sistema
+    c, url = cenario, "/api/v1/interno/usinas-da-pessoa"
+    g = c["gerente"]
+    assert http.get(url, headers=_h(g, sistema="minhafatura")).status_code == 404           # nasce sem: não liberado
+    g.minhafatura_liberado = True
+    db.commit()
+    assert http.get(url, headers=_h(g, sistema="minhafatura", chave=CHAVES["meuguarda"])).status_code == 401
+    r = http.get(url, headers={**_h(g, sistema="minhafatura"),
+                               "X-Sessao-GS": criar_token_sistema(g.id, "minhafatura")})
+    assert r.status_code == 200
+    j = r.json()
+    assert (j["gs"], j["apelido"], j["empresa_id"]) == (g.id, "gerente.a", c["a"].id) and "minhafatura" in j["sistemas"]
+    assert j["usinas"] == [{"gs": n, "id": n} for n in (c["desligada"].id, c["ib"].id, c["of"].id)]   # o nº do GS
+    assert j["sessao_gs"]                                                                   # a mesma sessão, renovada
+    assert http.get(url, headers={**_h(g, sistema="minhafatura"),                           # a sessão de outro sistema
+                                  "X-Sessao-GS": criar_token_sistema(g.id, "meuguarda")}).status_code == 404
+    assert http.get(url, headers=_h(c["adm"], sistema="minhafatura")).json()["todas_as_usinas"] is True
+    g.minhafatura_liberado = False                                                          # o gerente desligou: acaba
+    db.commit()
+    assert http.get(url, headers={**_h(g, sistema="minhafatura"),
+                                  "X-Sessao-GS": criar_token_sistema(g.id, "minhafatura")}).status_code == 404
 
 
 def test_a_renovacao_diz_quem_e_e_as_usinas_como_no_passe(http, cenario):

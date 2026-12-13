@@ -22,6 +22,7 @@ const NOME: Record<string, string> = {
   meuplano: 'meuPlano',
   meuguarda: 'meuGuarda',
   termovision: 'TermoVision',
+  minhafatura: 'minhaFatura',
 }
 
 /** A janelinha (24/11/2026, "Plano Casa GS"): aberta pelo sistema com `&janela=1`, entrega o passe à página que a abriu

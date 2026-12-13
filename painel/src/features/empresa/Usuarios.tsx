@@ -365,6 +365,7 @@ function resumoDosAcessos(
         : { rotulo: temMw ? 'Helper · sem senha' : 'Helper · falta o token', tom: 'alerta' },
     guarda,
     { rotulo: 'TermoVision', tom: u.termovision_liberado ? 'ok' : 'desligado' },
+    { rotulo: 'minhaFatura', tom: u.minhafatura_liberado ? 'ok' : 'desligado' },
   ]
 }
 
@@ -582,6 +583,35 @@ function Acessos({
             />
           </Opcao>
           <p className="text-xs text-fraco">O que a pessoa vê lá (empresa, usinas, papel) é decidido no TermoVision.</p>
+        </div>
+        <p className="text-sm text-fraco">Sem WhatsApp</p>
+      </div>
+
+      <div className={linha}>
+        {sistema('minhaFatura', 'Locação com desconto na conta')}
+        <div className="min-w-0 grid gap-1.5">
+          <Opcao
+            titulo={u.minhafatura_liberado ? 'Liberado' : 'Não liberado'}
+            nota={
+              u.minhafatura_liberado
+                ? 'entra com a conta do Gestão Solar, sem token'
+                : 'fica fora do minhaFatura (quem já estiver lá dentro sai em até 10 minutos)'
+            }
+          >
+            <Chave
+              ligada={u.minhafatura_liberado}
+              rotulo="Acesso ao minhaFatura"
+              travada={mudando}
+              aoMudar={(v) =>
+                (v ||
+                  window.confirm(`Tirar o minhaFatura de ${u.nome}? A pessoa deixa de entrar lá pelo Gestão Solar.`)) &&
+                aoMudar({ minhafatura_liberado: v })
+              }
+            />
+          </Opcao>
+          <p className="text-xs text-fraco">
+            O que a pessoa é lá (gerente, operador, vendedor, cliente) é decidido no minhaFatura.
+          </p>
         </div>
         <p className="text-sm text-fraco">Sem WhatsApp</p>
       </div>

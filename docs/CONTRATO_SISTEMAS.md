@@ -1,6 +1,6 @@
 # A porta dos sistemas da família (Plano Casa GS, 24/11/2026)
 
-O meuWatt, o meuPlano, o meuGuarda e o TermoVision falam com o GS pelo **servidor**, em nome de quem está com a tela
+O meuWatt, o meuPlano, o meuGuarda, o TermoVision e o minhaFatura falam com o GS pelo **servidor**, em nome de quem está com a tela
 aberta. Código: `bff/app/api/v1/interno_sistemas.py` (e `interno_termovision.py`, o mapa do TermoVision). Testes:
 `tests/test_interno_sistemas.py`, `tests/test_interno_maquina.py`, `tests/test_dados_da_usina.py`,
 `tests/test_interno_termovision.py`. O índice de dispositivos: `interno_dispositivos.py`, `services/dispositivos.py`,
@@ -12,7 +12,7 @@ em `CONTRATO_FICHAS.md`.
 
 | Cabeçalho | O quê |
 |---|---|
-| `X-Sistema` | `meuwatt`, `meuplano`, `meuguarda` ou `termovision` |
+| `X-Sistema` | `meuwatt`, `meuplano`, `meuguarda`, `termovision` ou `minhafatura` |
 | `X-Chave-Interna` | a chave DAQUELE sistema (`<SISTEMA>_CHAVE_INTERNA` no GS; uma por sistema, nunca repetida) |
 | `X-Usuario-GS` | o `sub` do passe (o número da conta no GS) |
 | `X-Empresa-GS` | o `empresa_id` do passe (opcional; sem ele, a empresa de origem da pessoa) |

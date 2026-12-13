@@ -75,6 +75,42 @@ def test_o_passe_v2_leva_login_perfil_e_as_usinas_com_o_numero_de_cada_sistema(d
         x.id for x in usinas]
 
 
+def test_o_minhafatura_entra_pelo_passe_so_com_o_acesso_liberado(db, usinas, monkeypatch):
+    """O minhaFatura (13/12/2026) só recebe o login, como o meuGuarda: o passe diz quem é, de qual portão e empresa, e
+    se o gerente liberou; sistema novo, a conta nasce SEM (a plataforma entra sempre)."""
+    from cryptography.hazmat.primitives import serialization
+    from cryptography.hazmat.primitives.asymmetric import rsa
+
+    from app.api.v1 import mapa
+    from app.api.v1.sessao import _entradas, _passe
+    from app.core.config import get_settings
+    from app.services import login_externo
+
+    chave = rsa.generate_private_key(public_exponent=65537, key_size=2048)
+    monkeypatch.setattr(get_settings(), "gs_sso_private_key", chave.private_bytes(
+        serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8, serialization.NoEncryption()).decode())
+    monkeypatch.setattr(mapa, "usinas_do_mapa", lambda db_, user: usinas)
+    u = _conta(db, "cliente.fatura", "cf@x.com", "senha-1234")
+    assert not u.entra_no_minhafatura and "minhafatura" not in login_externo.liberados(u)
+    fora = jwt.get_unverified_claims(_passe(db, u, "minhafatura", "cliente", None))
+    assert fora["aud"] == "minhafatura" and fora["minhafatura"] is False          # o minhaFatura recusa o falso
+    u.minhafatura_liberado = True
+    db.commit()
+    from app.models.empresa import Empresa
+    db.add(Empresa(id=7, nome="Locadora Sol"))
+    db.commit()
+    p = jwt.get_unverified_claims(_passe(db, u, "minhafatura", "cliente", 7))
+    assert p["empresa_nome"] == "Locadora Sol" and "empresa_nome" not in fora      # sem empresa (plataforma): não vai
+    assert (p["iss"], p["aud"], p["sub"], p["v"], p["apelido"], p["name"], p["email"], p["perfil"], p["portao"],
+            p["empresa_id"], p["minhafatura"]) == ("gestao-solar", "minhafatura", str(u.id), 2, "cliente.fatura",
+                                                   "cliente.fatura", "cf@x.com", "cliente", "cliente", 7, True)
+    assert p["sessao_gs"] and p["jti"] and [x["id"] for x in p["usinas"]] == [x.id for x in usinas]
+    assert "meuplano_id" not in p and "meuguarda" not in p and "termovision" not in p
+    assert login_externo.liberados(u) == ["minhafatura"] and _entradas()["minhafatura"] == "https://fatura.gestao.solar/"
+    adm = _conta(db, "adm.fatura", "af@x.com", "senha-1234", perfil=Perfil.ADMINISTRADOR)
+    assert adm.entra_no_minhafatura and not adm.minhafatura_liberado               # a plataforma, sempre
+
+
 def test_a_lista_de_sistemas_da_sessao_tem_os_quatro_quando_liberados(db):
     from app.models.user import User as U
     u = _conta(db, "gerente.x", "g@x.com", "senha-1234", perfil=Perfil.CLIENTE)
@@ -133,7 +169,11 @@ def test_usinas_do_passe_so_da_empresa_da_sessao_e_a_plataforma_ve_todas(db, usi
 
 def test_entrada_unica_dos_quatro_e_sem_endereco_morto():
     from app.api.v1.sessao import VOLTAS, _volta
-    assert sorted(VOLTAS) == ["helper", "meuguarda", "meuplano", "meuwatt", "termovision"]
+    assert sorted(VOLTAS) == ["helper", "meuguarda", "meuplano", "meuwatt", "minhafatura", "termovision"]
+    assert _volta("minhafatura", "https://fatura.gestao.solar/mes") == "https://fatura.gestao.solar/mes"
+    for ruim in ("https://fatura.gestao.solar.x.io/", "http://fatura.gestao.solar/", "https://meuguarda.gestao.solar/"):
+        with pytest.raises(HTTPException):
+            _volta("minhafatura", ruim)
     assert _volta("meuplano", "https://app.meuplano.solar/os/1") == "https://app.meuplano.solar/os/1"
     for ruim in ("https://meuplano.meuwatt.com.br/", "http://app.meuplano.solar/", "https://app.meuwatt.com.br.x.io/"):
         with pytest.raises(HTTPException):

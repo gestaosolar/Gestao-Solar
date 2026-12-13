@@ -111,7 +111,10 @@ def _privada() -> str:
 #: "igual meuguarda"). O do TermoVision leva também o id da pessoa no meuPlano: é como ele reconhecia quem já entrava.
 MEUGUARDA = "meuguarda"
 TERMOVISION = "termovision"
-SO_LOGIN = (MEUGUARDA, TERMOVISION)
+#: O minhaFatura (locação de usina com desconto na conta de energia, 13/12/2026): só recebe o login, como os dois acima.
+#: O que a pessoa é lá (gerente, operador, vendedor, cliente) é decidido lá; daqui vai quem ela é e se foi liberada.
+MINHAFATURA = "minhafatura"
+SO_LOGIN = (MEUGUARDA, TERMOVISION, MINHAFATURA)
 
 #: Os quatro sistemas que entram pelo GS ("Plano Casa GS", 24/11/2026: o GS é o pai): o nome que a tela mostra (o
 #: DESTINO do botão, onde a pessoa vai cair, com a marca dele) e os endereços aceitos como `volta`. Lista FIXA: um
@@ -134,6 +137,7 @@ SISTEMAS: dict[str, tuple[str, frozenset[str]]] = {
     "termovision": ("TermoVision", frozenset({"termovision.gestao.solar", "app.termovision.tech",
                                               "termovision.meuwatt.com.br", "termovision.meuplano.solar",
                                               "meuguarda.gestao.solar", "meuguarda.177.153.20.214.sslip.io"})),
+    "minhafatura": ("minhaFatura", frozenset({"fatura.gestao.solar"})),
     # o helper (botão dos portões, 28/11/2026): recebe o passe do meuWatt (ele troca no `/auth/gestao-solar` de lá)
     "helper": ("helper", frozenset({"helper.gestao.solar", "dev-helper.gestao.solar"})),
 }
@@ -148,14 +152,16 @@ def entradas() -> dict[str, str]:
     s = get_settings()
     return {"meuwatt": f"{s.meuwatt_web_url.rstrip('/')}/", "meuplano": f"{s.meuplano_web_url.rstrip('/')}/",
             "meuguarda": f"{s.meuguarda_web_url.rstrip('/')}/",
-            "termovision": f"{s.termovision_web_url.rstrip('/')}/entrar.html"}
+            "termovision": f"{s.termovision_web_url.rstrip('/')}/entrar.html",
+            "minhafatura": f"{s.minhafatura_web_url.rstrip('/')}/"}
 
 
 def liberados(usuario: User) -> list[str]:
     """Os sistemas que esta conta abre pelo GS, na ordem dos botões. O meuWatt e o meuPlano pela ligação com a conta
-    de lá (só então eles aceitam o passe); o meuGuarda e o TermoVision pelo acesso que o gerente liberou."""
+    de lá (só então eles aceitam o passe); o meuGuarda, o TermoVision e o minhaFatura pelo acesso que o gerente liberou."""
     return [p for p, ok in (("meuwatt", usuario.entra_no_meuwatt), ("meuplano", usuario.entra_no_meuplano),
-                            ("meuguarda", usuario.entra_no_meuguarda), ("termovision", usuario.entra_no_termovision))
+                            ("meuguarda", usuario.entra_no_meuguarda), ("termovision", usuario.entra_no_termovision),
+                            ("minhafatura", usuario.entra_no_minhafatura))
             if ok]
 
 
@@ -241,6 +247,12 @@ def assinar_login(usuario: User, produto: str, portao: str, empresa_id: int | No
     elif produto == TERMOVISION:                         # `liberado`: o acesso do momento (desligar no provisionar)
         extra.update({TERMOVISION: usuario.entra_no_termovision if liberado is None else liberado,
                       "meuplano_id": meuplano_id})
+    elif produto == MINHAFATURA:
+        extra[MINHAFATURA] = usuario.entra_no_minhafatura
+        if db is not None and empresa_id:                  # o nome da empresa: lá cada empresa nasce na 1ª entrada
+            from app.models.empresa import Empresa  # noqa: PLC0415
+            e = db.get(Empresa, empresa_id)
+            extra["empresa_nome"] = e.nome if e is not None else None
     else:
         raise ValueError(produto)
     if db is not None:                                     # o passe v2 por cima, sem trocar o que o produto já lia
