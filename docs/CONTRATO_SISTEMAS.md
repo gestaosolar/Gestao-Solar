@@ -590,3 +590,20 @@ equipe não entram.
 O nome igual depois de tirar acento, "UFV" e pontuação, um contido no outro, a mesma palavra marcante com o mesmo
 número, ou o difflib ≥ 0,85; ou a menos de 1,5 km. Número diferente dos dois lados separa ("Monte Sião 6" e "7").
 Quem decide se é a mesma é sempre o gerente (`services/dados_da_usina.parecidas`).
+
+## O minhaFatura manda a fatura pelo WhatsApp do bot (13/12/2026)
+
+`POST /api/v1/interno/minhafatura/enviar`, só o servidor do minhaFatura (`X-Sistema: minhafatura` + `X-Chave-Interna`;
+sem a chave certa, 401). Código: `bff/app/api/v1/interno_minhafatura.py`; teste: `tests/test_interno_minhafatura.py`.
+
+- Corpo: `{pessoa: <apelido do GS>, texto (até 500), link?: {url, titulo}, documento?: {url, nome}, chave?}`. `link.url`
+  e `documento.url` têm de ser `https://fatura.gestao.solar/…` (outro endereço: 400). Com `documento`, o GS baixa o PDF
+  (até 10 MB, sem seguir redirecionamento: o endereço precisa abrir sem login) e manda UMA mensagem, o documento com o
+  texto e o link na legenda; sem ele, uma mensagem de texto. `chave`: o mesmo envio pedido de novo não sai duas vezes.
+- O celular é o da conta do GS da pessoa. Resposta, sempre 200: `{enviado, motivo}`. `enviado: false` com o porquê
+  quando: a pessoa não existe, está desligada ou sem o minhaFatura liberado; não tem celular; está **fora da janela de
+  24 h** (não escreveu ao bot nas últimas 24 h); o PDF não baixou; o gateway ou a Meta recusaram.
+- **Fora da janela de 24 h nada sai.** A Meta só aceita modelo aprovado, e os cinco da conta (`gs_aviso`,
+  `gs_energia_semana`, `gs_manutencao_iniciada`, `gs_manutencao_concluida`, `gs_relatorio_geracao`) falam de usina e de
+  manutenção. Para a fatura sair a qualquer hora falta criar e aprovar na Meta um modelo de fatura e ligá-lo aqui.
+- A mensagem leva a origem `minhafatura` e passa pela trava de horário (o evento é o toque em Enviar).

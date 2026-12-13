@@ -25,7 +25,7 @@ LIMITE = timedelta(hours=1)
 
 #: As origens de `whatsapp.enviar_conteudo` que são aviso (o sistema fala primeiro). Origem nova que não é resposta a
 #: uma mensagem da pessoa entra aqui; `tests/test_trava_de_horario.py` reprova a chamada de aviso sem `evento_em`.
-PROATIVAS = ("automacao", "diagnostico", "seguranca", "termovision", "central")
+PROATIVAS = ("automacao", "diagnostico", "seguranca", "termovision", "central", "minhafatura")
 
 
 def instante(t: datetime | str | None) -> datetime | None:
