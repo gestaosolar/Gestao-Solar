@@ -134,6 +134,18 @@ describe('entrar sozinho com a sessão do GS', () => {
     await waitFor(() => expect(document.getElementById('senha')).not.toBeNull())
   })
 
+  it('trocar=1: encerra a sessão guardada e mostra o formulário, sem pedir o passe com a conta de antes', async () => {
+    leitura.get.mockResolvedValue({})
+    leitura.post.mockResolvedValue({ data: {} })
+    localStorage.setItem('gs_entrada', 'sessao-de-antes')
+    abrir('https://app.meuplano.solar/login', '&trocar=1')
+    await waitFor(() => expect(document.getElementById('senha')).not.toBeNull())
+    expect(leitura.post).toHaveBeenCalledWith('/api/sessao/sair', null, expect.objectContaining({
+      headers: { Authorization: 'Bearer sessao-de-antes' }, withCredentials: true }))
+    expect(leitura.post).not.toHaveBeenCalledWith('/api/sessao/meuplano', expect.anything(), expect.anything())
+    expect(localStorage.getItem('gs_entrada')).toBeNull()
+  })
+
   it('silencioso e sem sessão: nunca o formulário', async () => {
     leitura.get.mockResolvedValue({})
     leitura.post.mockRejectedValueOnce(SEM_COOKIE)

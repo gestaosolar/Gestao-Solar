@@ -94,15 +94,26 @@ function gravarEntrada(token: string | null | undefined) {
 export default function EntrarNoProduto() {
   const local = useLocation()
   const { produto = '' } = useParams()
-  const token = useAuth((s) => s.token)
+  // `&trocar=1` (o produto manda depois de um "sair" de propósito, ou em "entrar com outra conta"): a sessão guardada
+  // aqui é encerrada e o formulário aparece, em vez de entrar sozinho com a conta de antes (13/12/2026, o dono no minhaFatura)
+  const outraConta = new URLSearchParams(local.search).get('trocar') === '1'
+  const tokenDoPortal = useAuth((s) => s.token)
+  const token = outraConta ? null : tokenDoPortal
   // a sessão do portal (dono de usina) ou, sem ela, a de ENTRADA guardada aqui
-  const [entrada, setEntrada] = useState(lerEntrada)
+  const [entrada, setEntrada] = useState(() => (outraConta ? null : lerEntrada()))
   const busca = new URLSearchParams(local.search)
   const volta = busca.get('volta') ?? ''
   const janela = busca.get('janela') === '1'
   const silencioso = busca.get('silencioso') === '1'
   // sem sessão guardada, ainda há o cookie de entrada (o login do oem, do adm ou do portal): tenta antes do formulário
-  const [peloCookie, setPeloCookie] = useState(true)
+  const [peloCookie, setPeloCookie] = useState(!outraConta)
+  useEffect(() => {
+    if (!outraConta) return
+    const guardada = lerEntrada()
+    gravarEntrada(null)
+    // encerra no servidor a sessão de entrada (a guardada e a do cookie); falhou a rede, o formulário aparece do mesmo jeito
+    void api.post('/api/sessao/sair', null, { headers: guardada ? { Authorization: `Bearer ${guardada}` } : {}, withCredentials: true }).catch(() => {})
+  }, [outraConta])
   const nome = NOME[produto]
   const [erro, setErro] = useState('')
   const [apelido, setApelido] = useState('')
