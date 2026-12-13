@@ -1356,7 +1356,12 @@ processo (`testes-ia/rodar.py`).
 **Faturas pelo bot: o minhaFatura** (13/12/2026; plano em `docs/plano-bot.md` do repositório `gestaosolar/minhafatura`;
 `bff/app/services/assistente_minhafatura.py`, cliente em `clients/minhafatura.py`): a porta de lá
 (`<MINHAFATURA_WEB_URL>/api/interno/bot/{catalogo,quem,consulta}`, só leitura, com a `MINHAFATURA_CHAVE_INTERNA` em
-`X-Chave-Interna`) recebe QUEM pergunta e decide o que a pessoa vê; aqui só se repassa. Duas ferramentas: `minhafatura`
+`X-Chave-Interna`) recebe QUEM pergunta e decide o que a pessoa vê; aqui só se repassa. ⛔ **Vocabulário (regra do dono,
+13/12/2026): por lei não se vende energia, é LOCAÇÃO DE USINA.** O cliente ALUGA a usina, a geração dela vira CRÉDITO na
+conta de energia dele e ele paga a LOCAÇÃO (o aluguel): "fatura da locação da usina", "créditos da usina", "economia na
+conta de energia"; nunca "fatura de energia solar", "pagar/comprar/vender energia" nem preço por kWh. A regra vai ao
+modelo nos dois prompts e na descrição da ferramenta (`assistente_minhafatura.VOCABULARIO`), as descrições do catálogo
+de lá são repassadas como vêm, e um teste varre as frases do módulo. Duas ferramentas: `minhafatura`
 (roda UMA consulta do catálogo de lá, que entra no prompt e fica guardado 10 min; a lista não é fixada aqui) e
 `duvida_de_fatura` (dúvida, reclamação, negociação e pedido de desconto não são com o bot: o sistema põe ao pé da
 resposta o contato `duvidas_com` de lá, em texto com o link `wa.me`, porque o gateway ainda não manda cartão de

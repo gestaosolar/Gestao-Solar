@@ -21,12 +21,15 @@ from app.services import assistente_minhafatura as mf
 
 B = "https://fatura.test"
 BOT = f"{B}/api/interno/bot"
+#: a descrição de `faturas` começa, lá, pela regra de vocabulário (é locação de usina): vai ao modelo como vem
+REGRA_DE_LA = ("IMPORTANTE: por lei não se vende energia. O cliente ALUGA a usina (locação) e a geração dela vira crédito "
+               "na conta dele: nunca diga que ele compra ou paga energia. Faturas e cálculos por conta de energia e mês.")
 CATALOGO = [
-    {"consulta": "faturas", "descricao": "Faturas e cálculos por conta de energia e mês.",
+    {"consulta": "faturas", "descricao": REGRA_DE_LA,
      "parametros": {"cliente": "nome do cliente", "mes": "um mês, AAAA-MM"}},
     {"consulta": "conta_de_energia", "descricao": "A conta da concessionária de UMA conta de energia num mês.",
      "parametros": {"cliente": "nome do cliente", "mes": "um mês, AAAA-MM"}},
-    {"consulta": "link_da_fatura", "descricao": "O link da fatura do cliente num mês e o PIX copia e cola.",
+    {"consulta": "link_da_fatura", "descricao": "O link da fatura da locação da usina do cliente num mês e o PIX.",
      "parametros": {"cliente": "nome do cliente", "mes": "um mês, AAAA-MM"}},
 ]
 DE_FORA = "+5517997710001"
@@ -166,11 +169,13 @@ def test_a_identidade_e_a_do_passe_de_entrada(db, monkeypatch):
 async def test_a_consulta_vai_com_a_chave_e_com_quem_pergunta(db, porta, enviados):
     rota = porta.post(f"{BOT}/consulta").respond(200, json={
         "periodo": {"de": "2026-11", "ate": "2026-11"}, "contas": 1, "totais": {"cliente_paga_a_nos": 310.5},
-        "linhas": [{"cliente": "Padaria Pão Quente", "mes": "2026-11", "cliente_paga_a_nos": 310.5}]})
+        "linhas": [{"cliente": "Padaria Pão Quente", "mes": "2026-11", "creditos_da_usina_kwh": 412.0,
+                    "cliente_paga_a_nos": 310.5}]})
     ctx = _ctx(db)
     r = await assistente._executar(ctx, {"function": {"name": "minhafatura", "arguments": json.dumps(
         {"consulta": "faturas", "argumentos": {"cliente": "padaria", "mes": "2026-11"}})}})
     assert r["consulta"] == "faturas" and r["totais"] == {"cliente_paga_a_nos": 310.5}
+    assert r["linhas"][0]["creditos_da_usina_kwh"] == 412.0    # o que vem de lá passa como veio, com o nome de lá
     pedido = rota.calls[0].request
     assert pedido.headers["x-chave-interna"] == "chave-mf"
     assert _corpo(rota) == {"consulta": "faturas", "args": {"cliente": "padaria", "mes": "2026-11"},
@@ -261,7 +266,7 @@ async def test_o_link_vai_ao_pe_pelo_sistema_e_o_pix_numa_mensagem_so_dele(db, p
         "pix_copia_e_cola": pix, "duvidas_com": {"nome": "Camila", "celular": "+5517997717012"}})
     r = await mf.minhafatura(ctx, {"consulta": "link_da_fatura", "argumentos": {"cliente": "padaria"}})
     assert "link" not in r and r["link_enviado_pelo_sistema"] is True and r["a_pagar"] == 310.5
-    assert ctx.rodape == [f"🧾 Fatura de 11/2026 · Padaria Pão Quente:\n{link}"]
+    assert ctx.rodape == [f"🧾 Fatura da locação de 11/2026 · Padaria Pão Quente:\n{link}"]
     assert ctx.segredos == [link]                          # abre a fatura sem login: fora do Log do bot e do gateway
     assert enviados == [{"telefone": ctx.telefone, "tipo": "text", "texto": pix}] and pix not in json.dumps(r)
     assert assistente._sem_segredos(ctx.rodape[0], ctx.segredos).count(link) == 0
@@ -273,7 +278,7 @@ async def test_o_catalogo_vem_de_la_e_fica_guardado(db, porta):
     await mf.preparar()
     assert porta.routes[0].call_count == 1                 # a 2ª leitura não foi ao minhaFatura
     texto = mf.prompt(["minhafatura", "conta_de_energia"])
-    assert "`faturas`: Faturas e cálculos por conta de energia e mês." in texto and "mes = um mês, AAAA-MM" in texto
+    assert f"`faturas`: {REGRA_DE_LA}" in texto and "mes = um mês, AAAA-MM" in texto   # a descrição de lá, como veio
     assert "`duvida_de_fatura`" in texto and "Não é a `conta_de_energia`" in texto
     assert "Não é a `conta_de_energia`" not in mf.prompt(["minhafatura"])   # quem não a tem não ouve o nome dela
     # sem `consulta`, a ferramenta devolve a lista
@@ -301,7 +306,36 @@ async def test_o_bot_recebe_as_ferramentas_e_o_catalogo_no_prompt(db, porta, mon
     assert await assistente.responder(ctx, [{"role": "user", "content": "oi"}]) == "Oi."
     assert {"minhafatura", "duvida_de_fatura"} <= set(vistos["ferramentas"])
     assert "(minhaFatura)" in vistos["sistema"] and "`conta_de_energia`: A conta da concessionária" in vistos["sistema"]
-    assert "as faturas e as contas de energia da locação com desconto (minhaFatura)" in vistos["sistema"]
+    assert "as faturas da locação de usina e as contas de energia dos clientes (minhaFatura)" in vistos["sistema"]
+    assert mf.VOCABULARIO in vistos["sistema"]
+
+
+def test_e_locacao_de_usina_nunca_venda_de_energia():
+    """Regra do dono (13/12/2026): por lei não se vende energia. A regra vai escrita ao modelo (os dois prompts e a
+    descrição da ferramenta), e nenhuma frase fixa do módulo fala em fatura de energia, em pagar, comprar ou vender
+    energia, nem em preço por kWh (fora da própria regra, que diz o que NÃO dizer)."""
+    import ast
+    import re
+    from pathlib import Path
+
+    for dito in ("ALUGA a usina", "CRÉDITO na conta de energia", "paga a LOCAÇÃO", "fatura da locação da usina",
+                 "créditos da usina", "economia na conta de energia", "NUNCA diga", "preço por kWh"):
+        assert dito in mf.VOCABULARIO, dito
+    de_fora = mf.sistema_de_fora(mf.DeFora(telefone=DE_FORA, nome="Maria", perfil="cliente", empresa="Locadora Sol"))
+    for texto in (mf.prompt(["minhafatura"]), de_fora, mf.FERRAMENTA["function"]["description"]):
+        assert mf.VOCABULARIO in texto
+    proibido = re.compile(r"(?i)fatura de energia|energia solar|(?:pag|compr|vend)\w* (?:a |de |pela )?energia|por kwh|"
+                          r"pre[çc]o d[oa] kwh|tarifa")
+    arvore = ast.parse(Path(mf.__file__).read_text(encoding="utf-8"))
+    frases = [n.value for n in ast.walk(arvore) if isinstance(n, ast.Constant) and isinstance(n.value, str)]
+    assert len(frases) > 40
+    for frase in frases:
+        sem_a_regra = frase.replace(mf.VOCABULARIO, "")
+        if "por lei NÃO se vende energia" in frase or "NUNCA diga" in frase or "por lei não se vende" in frase:
+            continue                                       # a regra (e a docstring que a conta) diz o que não dizer
+        assert not proibido.search(sem_a_regra), frase[:120]
+    # o que chega à pessoa sem passar pela IA fala de locação
+    assert "fatura da locação" in mf.SO_TEXTO and "fatura da locação" in mf._contato({"nome": "C", "celular": "+5517997717012"})
 
 
 # ── E · dúvida não é com o bot ──────────────────────────────────────────────
@@ -313,7 +347,8 @@ async def test_a_duvida_recebe_o_contato_e_nao_a_resposta(db, porta):
     r = await mf.duvida_de_fatura(ctx, {"assunto": "o desconto veio menor"})
     assert _corpo(rota)["gs"]["apelido"] == "gerente.mf"
     assert r["contato_enviado_pelo_sistema"] and "é com Camila" in r["instrucao"]
-    assert ctx.rodape == ["👤 Para dúvidas sobre a fatura, fale com Camila: (17) 9 9771-7012\nhttps://wa.me/5517997717012"]
+    assert ctx.rodape == ["👤 Para dúvidas sobre a fatura da locação, fale com Camila: (17) 9 9771-7012\n"
+                          "https://wa.me/5517997717012"]
     # sem contato cadastrado: nada inventado, só que a equipe retorna
     ctx.rodape.clear()
     rota.respond(200, json={"conhecido": True, "perfil": "gerente", "nome": "G", "empresa": "Locadora Sol",
@@ -359,6 +394,7 @@ async def test_o_numero_que_so_o_minhafatura_conhece_e_atendido_so_com_as_fatura
     # só as ferramentas do minhaFatura, e um prompt que não fala de usina
     assert vistos[0]["ferramentas"] == ["minhafatura", "duvida_de_fatura"]
     assert "Maria da Padaria, cliente de Locadora Sol" in vistos[0]["sistema"] and "usina_helper" not in vistos[0]["sistema"]
+    assert mf.VOCABULARIO in vistos[0]["sistema"]
     textos = [e["texto"] for e in enviados]
     assert len(textos) == 1 and textos[0].startswith("A fatura de novembro é de *R$ 310,50* e vence em 20/12.")
     assert "_Fonte: minhaFatura, consultado às " in textos[0] and assistente.DESCONHECIDO not in textos

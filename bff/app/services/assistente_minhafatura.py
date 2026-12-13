@@ -1,5 +1,10 @@
-"""As faturas e as contas de energia pelo bot: o minhaFatura (locação de usina com desconto na conta), da família
-Gestão Solar (13/12/2026; plano em `docs/plano-bot.md` do repositório `gestaosolar/minhafatura`).
+"""As faturas da locação de usina e as contas de energia pelo bot: o minhaFatura, da família Gestão Solar (13/12/2026;
+plano em `docs/plano-bot.md` do repositório `gestaosolar/minhafatura`).
+
+⛔ Vocabulário (regra do dono, 13/12/2026): por lei NÃO se vende energia, é LOCAÇÃO DE USINA. O cliente ALUGA a usina,
+a geração dela vira CRÉDITO na conta de energia dele e ele paga a LOCAÇÃO (o aluguel). Todo texto daqui que chega ao
+cliente ou à equipe (prompt, descrição de ferramenta, frase fixa) fala assim, e a regra vai escrita ao modelo
+(`VOCABULARIO`); um teste varre as frases do módulo.
 
 - Quem: a parte `bot_minhafatura` (oem-gs → Bot do WhatsApp; nasce desligada, só com o minhaFatura liberado) e quem NÃO
   tem conta no GS mas o minhaFatura reconhece pelo número do WhatsApp (cliente ou vendedor de lá: `DeFora`).
@@ -38,7 +43,13 @@ NAO_S = 600           # o minhaFatura não conhece o número
 FALHA_S = 60          # o minhaFatura não respondeu: segue como sempre, e tenta de novo daqui a 1 min
 _QUEM: dict[str, tuple[float, "DeFora | None"]] = {}
 #: O que o bot diz a quem só tem o minhaFatura e manda áudio, foto ou arquivo.
-SO_TEXTO = "Por aqui eu só entendo texto. Escreva a sua pergunta sobre a fatura ou a conta de energia."
+SO_TEXTO = ("Por aqui eu só entendo texto. Escreva a sua pergunta sobre a fatura da locação da usina ou a conta de "
+            "energia.")
+#: A regra de vocabulário, dita ao modelo nos dois prompts e na descrição das ferramentas.
+VOCABULARIO = ("VOCABULÁRIO (por lei não se vende energia, é LOCAÇÃO DE USINA): o cliente ALUGA a usina, a geração dela "
+               "vira CRÉDITO na conta de energia dele, e ele paga a LOCAÇÃO (o aluguel) da usina. Diga «fatura da "
+               "locação da usina», «créditos da usina», «economia na conta de energia». NUNCA diga «fatura de energia solar», "
+               "«pagar a energia», «comprar energia» ou «vender energia», nem dê preço por kWh.")
 
 
 @dataclass
@@ -110,18 +121,20 @@ async def preparar() -> list[dict]:
 def _linhas(catalogo: list[dict]) -> str:
     if not catalogo:
         return ("  (a lista das consultas não veio agora: chame `minhafatura` sem `consulta` para vê-la; se nem assim "
-                "vier, diga que as faturas estão fora do ar no momento)")
+                "vier, diga que as faturas da locação estão fora do ar no momento)")
     return "\n".join(
         f"  · `{c['consulta']}`: {c.get('descricao') or ''} Argumentos (todos opcionais): "
         + ("; ".join(f"{k} = {v}" for k, v in (c.get("parametros") or {}).items()) or "nenhum") + "."
         for c in catalogo)
 
 
-_REGRAS = """  Quem decide o que a pessoa vê é o minhaFatura: a recusa de lá vai como veio. Mês em AAAA-MM, calculado a partir de
+_REGRAS = f"""  {VOCABULARIO}
+  Quem decide o que a pessoa vê é o minhaFatura: a recusa de lá vai como veio. Mês em AAAA-MM, calculado a partir de
   hoje. Veio `escolha`: pergunte de qual conta de energia, com as opções como vieram, e chame de novo com `conta`;
-  nunca escolha por ela. Veio `aviso`: repasse. O PDF da conta, o link da fatura e o PIX copia e cola são mandados
-  pelo SISTEMA: não escreva link nem código. Valores em reais e energia em kWh; campo vazio = sem dado, nunca zero.
-- DÚVIDA, reclamação, negociação, contestação de valor ou pedido de desconto sobre fatura NÃO é com você: chame
+  nunca escolha por ela. Veio `aviso`: repasse. O PDF da conta de energia, o link da fatura da locação e o PIX copia e
+  cola são mandados pelo SISTEMA: não escreva link nem código. Valores em reais e créditos em kWh; campo vazio = sem
+  dado, nunca zero.
+- DÚVIDA, reclamação, negociação, contestação de valor ou pedido de desconto sobre a locação NÃO é com você: chame
   `duvida_de_fatura` e não responda o mérito (o sistema manda o contato de quem atende)."""
 
 
@@ -132,10 +145,10 @@ def prompt(nomes: list[str]) -> str:
     outra = ("\n  Não é a `conta_de_energia`: essa só LANÇA no monitoramento o PDF de uma conta que a pessoa mandou "
              "aqui." if "conta_de_energia" in nomes else "")
     return f"""
-- FATURAS e CONTAS DE ENERGIA dos clientes da locação de usina com desconto na conta (minhaFatura): a fatura de um
-  cliente, quanto ele paga, o desconto (a economia), receita, comissão de vendedor, lucro, créditos de energia, a conta
-  da concessionária de um mês (com o PDF), o link e o PIX da fatura → `minhafatura`, com a `consulta` e os
-  `argumentos` desta lista:
+- LOCAÇÃO DE USINA (minhaFatura: o cliente aluga a usina e a geração dela vira crédito na conta de energia dele): a
+  fatura da locação de um cliente, quanto ele paga de locação, o desconto (a economia na conta de energia), receita,
+  comissão de vendedor, lucro, os créditos da usina, a conta de energia da concessionária de um mês (com o PDF), o link
+  e o PIX da fatura da locação → `minhafatura`, com a `consulta` e os `argumentos` desta lista:
 {_linhas(_CATALOGO.get("lista") or [])}
 {_REGRAS}{outra}"""
 
@@ -144,18 +157,19 @@ _PAPEL = {"cliente": "cliente", "vendedor": "vendedor(a)", "operador": "da equip
 
 
 def sistema_de_fora(pessoa: DeFora) -> str:
-    """O prompt de quem não tem conta no GS: só as faturas dela, nada de usina."""
+    """O prompt de quem não tem conta no GS: só as faturas da locação dela, nada de monitoramento nem manutenção."""
     return f"""Você é o assistente do Gestão Solar no WhatsApp. Hoje é {hoje().isoformat()} e agora são {agora():%H:%M} (America/Sao_Paulo,
 o relógio do servidor: é a ÚNICA hora que vale; nunca a deduza das mensagens).
-Fala com {pessoa.nome}, {_PAPEL.get(pessoa.perfil, pessoa.perfil)} de {pessoa.empresa} no minhaFatura (locação de usina com
-desconto na conta de energia), reconhecida pelo número do WhatsApp. Por aqui você SÓ consulta as faturas e as contas
-de energia que o minhaFatura libera a ela. Outro assunto (usina, geração, manutenção, cadastro): diga com gentileza
-que por este número você só consulta faturas.
+Fala com {pessoa.nome}, {_PAPEL.get(pessoa.perfil, pessoa.perfil)} de {pessoa.empresa} no minhaFatura (locação de usina: a
+geração da usina alugada vira crédito na conta de energia), reconhecida pelo número do WhatsApp. Por aqui você SÓ
+consulta as faturas da locação da usina e as contas de energia que o minhaFatura libera a ela. Outro assunto
+(monitoramento da usina, manutenção, cadastro): diga com gentileza que por este número você só consulta as faturas da
+locação.
 REGRA 1 (a mais importante): você JAMAIS afirma algo sem consultar. Todo valor, data, vencimento, situação e nome sai
 de uma ferramenta chamada NESTA mensagem; a conversa de antes é só contexto. Sem conseguir consultar, diga que não
 conferiu. Nunca invente número.
-- Fatura, conta de energia, quanto pagar, vencimento, desconto, link, PIX, comissão → `minhafatura`, com a `consulta`
-  e os `argumentos` desta lista:
+- Fatura da locação, conta de energia, quanto pagar de locação, vencimento, desconto, créditos da usina, link, PIX,
+  comissão → `minhafatura`, com a `consulta` e os `argumentos` desta lista:
 {_linhas(_CATALOGO.get("lista") or [])}
 {_REGRAS}
 - Responda curto, em português do Brasil, formato WhatsApp (*negrito*, listas curtas): o número pedido primeiro. Sem
@@ -180,7 +194,7 @@ async def de_fora(telefone: str) -> DeFora | None:
         if isinstance(r, dict) and r.get("conhecido") is True:
             pessoa = DeFora(telefone=telefone, nome=str(r.get("nome") or "cliente"),
                             perfil=str(r.get("perfil") or "cliente"),
-                            empresa=str(r.get("empresa") or "sua empresa de energia"))
+                            empresa=str(r.get("empresa") or "a locadora da usina"))
         prazo = QUEM_S if pessoa else NAO_S
     except Exception:                                      # noqa: BLE001 — o minhaFatura fora nunca derruba o bot
         log.warning("minhafatura: não respondeu de quem é o número", exc_info=True)
@@ -192,9 +206,10 @@ async def de_fora(telefone: str) -> DeFora | None:
 # --------------------------------------------------------------------------- as ferramentas
 FERRAMENTA = {"type": "function", "function": {
     "name": "minhafatura",
-    "description": ("As FATURAS e as CONTAS DE ENERGIA dos clientes da locação de usina com desconto na conta "
-                    "(minhaFatura): roda UMA consulta da lista que está nas suas instruções, com os argumentos dela. "
-                    "Só leitura; o minhaFatura decide o que esta pessoa vê. Sem `consulta`, devolve a lista."),
+    "description": ("A LOCAÇÃO DE USINA (minhaFatura): as faturas da locação, os créditos da usina e as contas de "
+                    "energia dos clientes. Roda UMA consulta da lista que está nas suas instruções, com os argumentos "
+                    "dela. Só leitura; o minhaFatura decide o que esta pessoa vê. Sem `consulta`, devolve a lista. "
+                    + VOCABULARIO),
     "parameters": {"type": "object", "properties": {
         "consulta": {"type": "string", "description": "o nome da consulta, como na lista (ex.: faturas)"},
         "argumentos": {"type": "object", "description": ("os argumentos da consulta (ex.: {\"cliente\": \"padaria\", "
@@ -250,7 +265,7 @@ async def _pdf(ctx, r: dict) -> None:
 async def _link_e_pix(ctx, r: dict) -> None:
     """O link da fatura vai ao pé da resposta, pelo sistema (e fora do Log do bot: abre a fatura sem login); o PIX
     copia e cola, numa mensagem só dele, para copiar com um toque. A IA não escreve nenhum dos dois."""
-    de = " · ".join(x for x in (f"Fatura de {_mes(r.get('mes'))}", str(r.get("cliente") or "")) if x)
+    de = " · ".join(x for x in (f"Fatura da locação de {_mes(r.get('mes'))}", str(r.get("cliente") or "")) if x)
     if "link" in r:
         link = _de_la(r.pop("link") or "")
         if link:
@@ -301,8 +316,9 @@ async def minhafatura(ctx, a: dict) -> dict:
 
 FERRAMENTA_DUVIDA = {"type": "function", "function": {
     "name": "duvida_de_fatura",
-    "description": ("DÚVIDA, reclamação, negociação, contestação de valor ou pedido de desconto sobre fatura ou conta "
-                    "de energia da locação com desconto (minhaFatura): o bot NÃO responde o mérito. O SISTEMA manda à "
+    "description": ("DÚVIDA, reclamação, negociação, contestação de valor ou pedido de desconto sobre a locação da "
+                    "usina, a fatura dela ou a conta de energia (minhaFatura): o bot NÃO responde o mérito. O SISTEMA "
+                    "manda à "
                     "pessoa, ao pé da sua resposta, o contato de quem atende. Não escreva o contato."),
     "parameters": {"type": "object", "properties": {
         "assunto": {"type": "string", "description": "do que é a dúvida, em poucas palavras"}}}}}
@@ -313,7 +329,8 @@ def _contato(c: dict) -> str:
     from app.core.telefone import exibir
 
     digitos = re.sub(r"\D", "", str(c["celular"]))
-    return f"👤 Para dúvidas sobre a fatura, fale com {c['nome']}: {exibir(str(c['celular']))}\nhttps://wa.me/{digitos}"
+    return (f"👤 Para dúvidas sobre a fatura da locação, fale com {c['nome']}: {exibir(str(c['celular']))}\n"
+            f"https://wa.me/{digitos}")
 
 
 async def duvida_de_fatura(ctx, a: dict) -> dict:

@@ -24,7 +24,7 @@ export const PARTES_DO_BOT: { campo: ProdutoDoBot; rotulo: string; token: Produt
   { campo: 'bot_meuplano', rotulo: 'Manutenção (meuPlano)', token: 'meuplano' },
   { campo: 'bot_helper', rotulo: 'Usina ao vivo (helper)', token: 'meuwatt' },
   { campo: 'bot_meuguarda', rotulo: 'Atuar nas câmeras (meuGuarda)', token: null },
-  { campo: 'bot_minhafatura', rotulo: 'Faturas (minhaFatura)', token: null },
+  { campo: 'bot_minhafatura', rotulo: 'Faturas da locação (minhaFatura)', token: null },
 ]
 
 /** O que falta para LIGAR a parte, ou nulo: o celular, o token próprio, ou o acesso liberado em Usuários (ao

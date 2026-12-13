@@ -625,8 +625,8 @@ function Acessos({
         </div>
         {caixa(
           'bot_minhafatura',
-          'Consultar faturas',
-          'faturas, contas de energia, link e PIX · só consulta · o minhaFatura decide o que a pessoa vê',
+          'Consultar faturas da locação',
+          'faturas da locação, contas de energia, link e PIX · só consulta · o minhaFatura decide o que a pessoa vê',
         )}
       </div>
     </div>

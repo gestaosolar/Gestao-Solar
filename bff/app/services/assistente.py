@@ -1037,7 +1037,7 @@ def permitidas(user) -> list[str]:
         nomes += list(helper.FERRAMENTAS)
     nomes += mg.permitidas(user)
     nomes += tv.permitidas(user)                             # 'Processar <usina>' no TermoVision
-    nomes += mf.permitidas(user)                             # as faturas da locação com desconto (minhaFatura)
+    nomes += mf.permitidas(user)                             # as faturas da locação de usina (minhaFatura)
     if {"bot_meuplano", "bot_meuwatt"} <= ativo:            # a foto do mapa: o mapa e a cor com os tokens DELA
         nomes.append("mapa_equipamento")
     nomes += [n for n in campo.permitidas(user) if n not in nomes]   # o técnico em campo: posição, plaqueta, foto
@@ -1099,7 +1099,7 @@ def _sistema(ctx: ger.Contexto) -> str:
         areas.append("o TermoVision (voos de drone): 'Processar <usina>' → `processar_usina`; comandos que mudam algo "
                      "(zonas, motor de mesas 1V/2V, apagar, link público) → `comando_termovision`")
     if mf.permitidas(ctx.user):
-        areas.append("as faturas e as contas de energia da locação com desconto (minhaFatura)")
+        areas.append("as faturas da locação de usina e as contas de energia dos clientes (minhaFatura)")
     return f"""Você é o assistente do Gestão Solar no WhatsApp. Hoje é {ger.hoje().isoformat()} e agora são {agora():%H:%M} (America/Sao_Paulo,
 o relógio do servidor: é a ÚNICA hora que vale; nunca a deduza das mensagens nem do relógio de câmera, inversor ou
 outro sistema).

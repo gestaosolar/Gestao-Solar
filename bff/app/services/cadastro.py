@@ -100,7 +100,7 @@ def liberar_bot(conta: User, campo: str, valor: bool) -> None:
                                 "Libere o meuGuarda para esta pessoa antes de ligar a atuação pelo WhatsApp.")
         if campo == "bot_minhafatura" and not conta.minhafatura_liberado:
             raise HTTPException(status.HTTP_400_BAD_REQUEST,
-                                "Libere o minhaFatura para esta pessoa antes de ligar as faturas pelo WhatsApp.")
+                                "Libere o minhaFatura para esta pessoa antes de ligar as faturas da locação pelo WhatsApp.")
         produto = BOT_TOKEN[campo]
         if produto is not None and not conta.tem_token(produto):
             raise HTTPException(status.HTTP_400_BAD_REQUEST,
