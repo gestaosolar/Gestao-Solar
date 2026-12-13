@@ -506,12 +506,22 @@ class EntrarOut(BaseModel):
     entrada: str | None = None
     entrada_expira_em: datetime | None = None
     duas_etapas: DuasEtapasOut | None = None
+    #: a senha está certa, mas é a provisória: a página pede a nova e manda de novo com `senha_nova`
+    trocar_senha: bool = False
 
 
 class EntrarComSenhaIn(BaseModel):
     apelido: str
     senha: str
     volta: str
+    senha_nova: str | None = None
+
+
+def _provisoria_no_minhafatura(usuario: User, produto: str) -> bool:
+    """No minhaFatura a conta nasce da ficha com uma senha provisória PADRÃO (a mesma para todos): com ela ninguém
+    recebe o passe. A conta com a verificação em duas etapas fica de fora (troca a senha no portão dela)."""
+    from app.services import duas_etapas, login_externo
+    return produto == login_externo.MINHAFATURA and bool(usuario.trocar_senha) and not duas_etapas.exigida(usuario)
 
 
 @router.get("/{produto}/volta", status_code=204)
@@ -538,6 +548,19 @@ def entrar_no_produto_com_senha(produto: str, body: EntrarComSenhaIn, db: Sessio
     volta = _volta(produto, body.volta)
     usuario = acessos.entrar_ou_recusar(db, request, body.apelido, body.senha, sistema=produto)  # login ou e-mail
     _empresa_ativa(db, usuario)
+    if _provisoria_no_minhafatura(usuario, produto):
+        if not body.senha_nova:
+            return EntrarOut(trocar_senha=True)
+        if len(body.senha_nova) < 8:
+            raise HTTPException(status.HTTP_400_BAD_REQUEST, "A senha nova precisa de pelo menos 8 caracteres.")
+        if body.senha_nova == body.senha:
+            raise HTTPException(status.HTTP_400_BAD_REQUEST, "A senha nova precisa ser diferente da provisória.")
+        from app.services import sessoes
+        usuario.senha_hash = gerar_hash_senha(body.senha_nova)
+        usuario.trocar_senha = False
+        sessoes.encerrar_todas(db, usuario, por=usuario, motivo="trocou a senha provisória")
+        db.commit()
+        acessos.registrar(db, request, acao="senha", user=usuario, motivo="trocou a senha provisória ao entrar no minhaFatura")
     from app.services import duas_etapas
     if duas_etapas.exigida(usuario):                       # R12: o gerente e a plataforma passam pelo código
         from app.api.v1.painel import pedir_codigo
@@ -602,6 +625,8 @@ def entrar_no_produto(
     volta = _volta(produto, body.volta)
     cred = cred or _do_cookie(request)
     usuario, portao = _conta_do_portao(cred, db, request)
+    if _provisoria_no_minhafatura(usuario, produto):       # 401: a página cai no formulário, que pede a senha nova
+        raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Troque a senha provisória antes de entrar no minhaFatura.")
     empresa = getattr(usuario, "empresa_da_sessao", None) or usuario.empresa_id
     try:
         assercao = _passe(db, usuario, produto, portao, empresa)

@@ -188,3 +188,68 @@ def test_o_download_so_aceita_pdf_e_ate_o_teto(monkeypatch):
                           (httpx.ConnectError("fora"), False)):
         monkeypatch.setattr(mf.httpx, "AsyncClient", cliente(resposta))
         assert (asyncio.run(mf._baixar("https://fatura.gestao.solar/f.pdf")) is not None) is bom
+
+
+# ---------- o acesso criado pela ficha do minhaFatura ----------
+ACESSO = "/api/v1/interno/minhafatura/acesso"
+
+
+def _gerente(db):
+    g = _cliente(db, "gerente.um", telefone="+5511999990009")
+    g.perfil = Perfil.GESTOR_EMPRESA
+    db.commit()
+    return g
+
+
+def test_acesso_cria_a_conta_com_a_senha_padrao_e_a_troca_obrigatoria(http, db, monkeypatch):
+    from app.core.security import conferir_senha
+    monkeypatch.setattr(get_settings(), "minhafatura_senha_provisoria", "provisoria-1#")
+    g = _gerente(db)
+    corpo = {"nome": "João da Padaria Ávila", "celular": "(11) 98888-0001", "por": "gerente.um"}
+    assert http.post(ACESSO, json=corpo).status_code == 401                       # sem a chave do minhaFatura
+    r = http.post(ACESSO, json=corpo, headers=H)
+    assert r.status_code == 200 and r.json() == {"apelido": "joao.avila", "criada": True}, r.text
+    u = db.query(User).filter_by(apelido="joao.avila").one()
+    assert (u.perfil, u.empresa_id, u.telefone, u.minhafatura_liberado, u.trocar_senha) == (
+        Perfil.CLIENTE, g.empresa_id, "+5511988880001", True, True)
+    assert conferir_senha("provisoria-1#", u.senha_hash)
+    # de novo com o mesmo celular: a mesma conta, nada criado; homônimo com outro celular ganha número
+    assert http.post(ACESSO, json=corpo, headers=H).json() == {"apelido": "joao.avila", "criada": False}
+    r = http.post(ACESSO, json={**corpo, "celular": "11988880002"}, headers=H)
+    assert r.json() == {"apelido": "joao.avila2", "criada": True}, r.text
+
+
+def test_acesso_recusa_sem_senha_padrao_quem_nao_e_gerente_e_celular_de_outra_empresa(http, db, monkeypatch):
+    _gerente(db)
+    corpo = {"nome": "Maria Souza", "celular": "11988880003", "por": "gerente.um"}
+    assert http.post(ACESSO, json=corpo, headers=H).status_code == 503            # sem a senha configurada
+    monkeypatch.setattr(get_settings(), "minhafatura_senha_provisoria", "provisoria-1#")
+    _cliente(db, "cliente.um")
+    assert http.post(ACESSO, json={**corpo, "por": "cliente.um"}, headers=H).status_code == 403
+    assert http.post(ACESSO, json={**corpo, "por": "ninguem"}, headers=H).status_code == 403
+    outra = Empresa(nome="Outra Locadora")
+    db.add(outra)
+    db.commit()
+    db.add(User(apelido="de.fora", nome="De Fora", perfil=Perfil.CLIENTE, empresa_id=outra.id, telefone="+5511988880003"))
+    db.commit()
+    r = http.post(ACESSO, json=corpo, headers=H)
+    assert r.status_code == 409 and "de.fora" not in r.text, r.text
+    assert db.query(User).filter_by(apelido="maria.souza").first() is None
+
+
+def test_a_senha_provisoria_nao_recebe_o_passe_do_minhafatura_antes_de_ser_trocada(http, db, monkeypatch):
+    from app.core.security import conferir_senha, gerar_hash_senha
+    from app.services import login_externo
+    monkeypatch.setattr(login_externo, "assinar_login", lambda *a, **k: "passe")
+    u = _cliente(db, "joao.avila", senha_hash=gerar_hash_senha("provisoria-1#"), trocar_senha=True)
+    url, volta = "/api/sessao/minhafatura/com-senha", get_settings().minhafatura_web_url + "/"
+    corpo = {"apelido": "joao.avila", "senha": "provisoria-1#", "volta": volta}
+    r = http.post(url, json=corpo)
+    assert r.status_code == 200 and r.json()["trocar_senha"] is True and r.json()["url"] == "", r.text
+    assert http.post(url, json={**corpo, "senha_nova": "curta"}).status_code == 400
+    assert http.post(url, json={**corpo, "senha_nova": "provisoria-1#"}).status_code == 400
+    r = http.post(url, json={**corpo, "senha_nova": "so-minha-123"})
+    assert r.status_code == 200 and r.json()["url"].endswith("#assercao=passe"), r.text
+    db.refresh(u)
+    assert u.trocar_senha is False and conferir_senha("so-minha-123", u.senha_hash)
+    assert http.post(url, json=corpo).status_code == 401                          # a provisória morreu
