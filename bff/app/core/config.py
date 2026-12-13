@@ -163,6 +163,9 @@ class Settings(BaseSettings):
     #: a do minhaFatura (`X-Sistema: minhafatura`): a renovação da pessoa na porta dos sistemas e o envio da fatura ao
     #: cliente pelo WhatsApp (`api/v1/interno_minhafatura.py`). Vazia = a porta recusa (401)
     minhafatura_chave_interna: str = ""
+    #: a senha provisória PADRÃO das contas que o minhaFatura cria pela ficha do cliente ou do vendedor (pedido do dono,
+    #: 13/12/2026: uma só, fácil de passar; a conta nasce obrigada a trocá-la no primeiro acesso). Vazia = a porta recusa
+    minhafatura_senha_provisoria: str = ""
     #: as do meuWatt e do meuPlano (`X-Sistema: meuwatt|meuplano`), para a porta dos sistemas (`interno_sistemas.py`):
     #: as usinas e a renovação da pessoa e o passe do TermoVision para o mapa embutido
     meuwatt_chave_interna: str = ""

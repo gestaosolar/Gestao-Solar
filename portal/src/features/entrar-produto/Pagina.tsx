@@ -43,7 +43,7 @@ const NOME: Record<string, string> = {
 const CHAVE = 'gs_entrada'
 
 type DuasEtapas = { desafio: string; cadastrar: boolean; qr: string | null; segredo: string | null; otpauth: string | null }
-type Resposta = { url: string; entrada?: string | null; duas_etapas?: DuasEtapas | null }
+type Resposta = { url: string; entrada?: string | null; duas_etapas?: DuasEtapas | null; trocar_senha?: boolean }
 
 /** Na janelinha, o passe vai à página que a abriu (só à origem da `volta`) e a janela fecha; fora dela, navega. */
 export function seguir(
@@ -111,6 +111,10 @@ export default function EntrarNoProduto() {
   // a conta usa a verificação em duas etapas: a senha está certa e falta o código
   const [pedido, setPedido] = useState<DuasEtapas | null>(null)
   const [codigo, setCodigo] = useState('')
+  // a senha é a provisória: a pessoa cria a dela antes de entrar
+  const [trocar, setTrocar] = useState(false)
+  const [nova, setNova] = useState('')
+  const [nova2, setNova2] = useState('')
   const caminho = `/api/sessao/${encodeURIComponent(produto)}`
   // A volta conferida ao abrir: endereço que não é do sistema nem mostra o formulário (a entrega confere de novo)
   const [voltaRuim, setVoltaRuim] = useState('')
@@ -159,7 +163,14 @@ export default function EntrarNoProduto() {
     try {
       const r = pedido
         ? await api.post<Resposta>(`${caminho}/com-senha/codigo`, { desafio: pedido.desafio, codigo, volta })
-        : await api.post<Resposta>(`${caminho}/com-senha`, { apelido: apelido.trim(), senha, volta })
+        : await api.post<Resposta>(`${caminho}/com-senha`, {
+            apelido: apelido.trim(), senha, volta, ...(trocar ? { senha_nova: nova } : {}),
+          })
+      if (r.data.trocar_senha) {
+        setTrocar(true)
+        setEntrando(false)
+        return
+      }
       if (r.data.duas_etapas) {
         setPedido(r.data.duas_etapas)
         setCodigo('')
@@ -264,6 +275,25 @@ export default function EntrarNoProduto() {
               </button>
               <button type="button" className="btn-fantasma" onClick={() => { setPedido(null); setErro('') }}>
                 Voltar
+              </button>
+            </>
+          ) : trocar ? (
+            <>
+              <p className="text-sm text-corpo">
+                É o seu primeiro acesso. Troque a senha provisória por uma só sua, com pelo menos 8 caracteres.
+              </p>
+              <div>
+                <label className="rotulo-campo" htmlFor="nova">Nova senha</label>
+                <input id="nova" className="campo" type="password" value={nova} minLength={8}
+                  onChange={(e) => setNova(e.target.value)} autoComplete="new-password" autoFocus required />
+              </div>
+              <div>
+                <label className="rotulo-campo" htmlFor="nova2">Repita a nova senha</label>
+                <input id="nova2" className="campo" type="password" value={nova2}
+                  onChange={(e) => setNova2(e.target.value)} autoComplete="new-password" required />
+              </div>
+              <button type="submit" className="btn-primario" disabled={entrando || nova.length < 8 || nova !== nova2}>
+                {entrando ? 'Salvando…' : `Salvar e entrar no ${nome}`}
               </button>
             </>
           ) : (

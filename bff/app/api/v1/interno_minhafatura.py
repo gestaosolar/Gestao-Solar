@@ -23,8 +23,8 @@ from app.clients import whatsapp
 from app.core.config import get_settings
 from app.core.db import get_db
 from app.core.security import _empresa_ativa
-from app.models.user import User
-from app.services import acessos, automacoes
+from app.models.user import Perfil, User
+from app.services import acessos, automacoes, cadastro, clientes
 
 log = logging.getLogger(__name__)
 router = APIRouter(prefix="/api/v1/interno/minhafatura", tags=["interno · minhaFatura"])
@@ -121,3 +121,76 @@ async def enviar(b: _Envio, db: Session = Depends(get_db)) -> _Saida:
         erro = str((r or {}).get("erro") or "sem resposta do gateway")[:200]
         return _Saida(enviado=False, motivo=f"O WhatsApp recusou a mensagem: {erro}")
     return _Saida(enviado=True)
+
+
+# ---------- o acesso criado pela ficha do minhaFatura (13/12/2026) ----------
+class _Acesso(BaseModel):
+    nome: str = Field(min_length=2, max_length=120)
+    celular: str = Field(min_length=8, max_length=30)
+    #: o apelido do GS de quem cadastrou lá (o gerente): a conta nova nasce na empresa dele
+    por: str = Field(min_length=1, max_length=120)
+
+
+class _AcessoSaida(BaseModel):
+    apelido: str
+    criada: bool            # False = o celular já era de uma conta desta empresa, que só ganhou o minhaFatura
+
+
+def _apelido_de(db: Session, nome: str) -> str:
+    """nome.sobrenome sem acento (o primeiro e o último nome), com número no fim se já existir."""
+    import re
+    import unicodedata
+    limpo = unicodedata.normalize("NFKD", nome).encode("ascii", "ignore").decode().lower()
+    partes = re.findall(r"[a-z0-9]+", limpo) or ["cliente"]
+    base = ".".join(dict.fromkeys([partes[0], partes[-1]]))[:28]
+    base = base if len(base) >= 3 else f"{base}.mf"
+    for n in range(1, 200):
+        apelido = base if n == 1 else f"{base}{n}"
+        if db.scalar(select(User.id).where(User.apelido == apelido)) is None:
+            return apelido
+    raise HTTPException(status.HTTP_409_CONFLICT, "Não achei um login livre para este nome.")
+
+
+@router.post("/acesso", response_model=_AcessoSaida, dependencies=[Depends(_porta)])
+async def criar_acesso(b: _Acesso, db: Session = Depends(get_db)) -> _AcessoSaida:
+    """A ficha do cliente (ou do vendedor) no minhaFatura cria a conta dele aqui: dono de usina da empresa de quem
+    cadastrou, só com o minhaFatura liberado, a senha provisória padrão e a troca obrigatória no primeiro acesso."""
+    import asyncio
+
+    from app.core.security import gerar_hash_senha
+    senha = get_settings().minhafatura_senha_provisoria
+    if not senha:
+        raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, "A senha provisória padrão não está configurada no Gestão Solar.")
+    por = db.scalar(select(User).where(User.apelido == b.por.strip().lower()))
+    if (por is None or not por.ativo or not por.entra_no_minhafatura or por.empresa_id is None
+            or por.perfil != Perfil.GESTOR_EMPRESA):
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "Só o gerente da empresa, com o minhaFatura liberado, cria acesso.")
+    try:
+        tel = cadastro.celular_livre(db, b.celular, None)
+    except HTTPException as exc:
+        if exc.status_code != status.HTTP_409_CONFLICT:
+            raise
+        # o celular já é de uma conta: da MESMA empresa, ela só ganha o minhaFatura; de outra, nada se diz dela
+        from app.core.telefone import normalizar
+        ja = db.scalar(select(User).where(User.telefone == normalizar(b.celular), User.ativo))
+        if ja is None or ja.empresa_id != por.empresa_id:
+            raise HTTPException(status.HTTP_409_CONFLICT, "Este celular já é de outra conta do Gestão Solar. Peça o "
+                                "login dela e escreva na ficha.") from None
+        if not ja.minhafatura_liberado:
+            ja.minhafatura_liberado = True
+            db.commit()
+            acessos.registrar(db, None, acao="acesso", user=ja, por=por, empresa_id=por.empresa_id,
+                              motivo="minhaFatura liberado (pela ficha do minhaFatura)")
+        return _AcessoSaida(apelido=ja.apelido, criada=False)
+    try:
+        criado = clientes.criar(db, nome=b.nome, apelido=_apelido_de(db, b.nome), email=None, empresa=None,
+                                criado_por=por, senha_pronta=(senha, await asyncio.to_thread(gerar_hash_senha, senha)))
+    except clientes.RegraDeNegocio as exc:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, str(exc)) from exc
+    u = criado.usuario
+    u.empresa_id, u.telefone, u.minhafatura_liberado = por.empresa_id, tel, True
+    cadastro.adotar_mensagens(db, u)
+    db.commit()
+    acessos.criada(db, u, por, "ficha do minhaFatura", extras=["minhaFatura liberado", "senha provisória padrão"],
+                   empresa_id=por.empresa_id)
+    return _AcessoSaida(apelido=u.apelido, criada=True)
