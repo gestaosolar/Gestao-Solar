@@ -189,6 +189,7 @@ async def criar_acesso(b: _Acesso, db: Session = Depends(get_db)) -> _AcessoSaid
         raise HTTPException(status.HTTP_400_BAD_REQUEST, str(exc)) from exc
     u = criado.usuario
     u.empresa_id, u.telefone, u.minhafatura_liberado = por.empresa_id, tel, True
+    u.bot_minhafatura = True       # o número dela fala com o bot sobre as faturas dela (o minhaFatura decide o que ela vê)
     cadastro.adotar_mensagens(db, u)
     db.commit()
     acessos.criada(db, u, por, "ficha do minhaFatura", extras=["minhaFatura liberado", "senha provisória padrão"],

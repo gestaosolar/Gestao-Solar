@@ -210,8 +210,8 @@ def test_acesso_cria_a_conta_com_a_senha_padrao_e_a_troca_obrigatoria(http, db, 
     r = http.post(ACESSO, json=corpo, headers=H)
     assert r.status_code == 200 and r.json() == {"apelido": "joao.avila", "criada": True}, r.text
     u = db.query(User).filter_by(apelido="joao.avila").one()
-    assert (u.perfil, u.empresa_id, u.telefone, u.minhafatura_liberado, u.trocar_senha) == (
-        Perfil.CLIENTE, g.empresa_id, "+5511988880001", True, True)
+    assert (u.perfil, u.empresa_id, u.telefone, u.minhafatura_liberado, u.trocar_senha, u.bot_minhafatura) == (
+        Perfil.CLIENTE, g.empresa_id, "+5511988880001", True, True, True)
     assert conferir_senha("provisoria-1#", u.senha_hash)
     # de novo com o mesmo celular: a mesma conta, nada criado; homônimo com outro celular ganha número
     assert http.post(ACESSO, json=corpo, headers=H).json() == {"apelido": "joao.avila", "criada": False}
