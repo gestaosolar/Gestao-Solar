@@ -128,12 +128,15 @@ function CaixasDoBot({
   produtos,
   temCelular,
   liberado,
+  minhaFatura,
   aoMudar,
 }: {
   bot: Record<ProdutoDoBot, boolean>
   produtos: Produto[]
   temCelular: boolean
   liberado: boolean
+  /** O minhaFatura está liberado para a pessoa (sem ele, a parte das faturas não liga). */
+  minhaFatura: boolean
   aoMudar: (campo: ProdutoDoBot, valor: boolean) => void
 }) {
   const faltam = [
@@ -150,7 +153,12 @@ function CaixasDoBot({
               checked={bot[b.campo]}
               disabled={
                 !bot[b.campo] &&
-                faltaParaLigar(b, { telefone: temCelular ? 'sim' : null, produtos, meuguarda_liberado: liberado }) !== null
+                faltaParaLigar(b, {
+                  telefone: temCelular ? 'sim' : null,
+                  produtos,
+                  meuguarda_liberado: liberado,
+                  minhafatura_liberado: minhaFatura,
+                }) !== null
               }
               onChange={(e) => aoMudar(b.campo, e.target.checked)}
             />
@@ -365,7 +373,7 @@ function resumoDosAcessos(
         : { rotulo: temMw ? 'Helper · sem senha' : 'Helper · falta o token', tom: 'alerta' },
     guarda,
     { rotulo: 'TermoVision', tom: u.termovision_liberado ? 'ok' : 'desligado' },
-    { rotulo: 'minhaFatura', tom: u.minhafatura_liberado ? 'ok' : 'desligado' },
+    { rotulo: u.bot_minhafatura ? 'minhaFatura · WhatsApp' : 'minhaFatura', tom: u.minhafatura_liberado ? 'ok' : 'desligado' },
   ]
 }
 
@@ -604,7 +612,9 @@ function Acessos({
               travada={mudando}
               aoMudar={(v) =>
                 (v ||
-                  window.confirm(`Tirar o minhaFatura de ${u.nome}? A pessoa deixa de entrar lá pelo Gestão Solar.`)) &&
+                  window.confirm(
+                    `Tirar o minhaFatura de ${u.nome}? A pessoa deixa de entrar lá pelo Gestão Solar e perde as faturas pelo WhatsApp. Ao liberar de novo, as faturas pelo WhatsApp voltam desligadas.`,
+                  )) &&
                 aoMudar({ minhafatura_liberado: v })
               }
             />
@@ -613,7 +623,11 @@ function Acessos({
             O que a pessoa é lá (gerente, operador, vendedor, cliente) é decidido no minhaFatura.
           </p>
         </div>
-        <p className="text-sm text-fraco">Sem WhatsApp</p>
+        {caixa(
+          'bot_minhafatura',
+          'Consultar faturas',
+          'faturas, contas de energia, link e PIX · só consulta · o minhaFatura decide o que a pessoa vê',
+        )}
       </div>
     </div>
   )
@@ -743,6 +757,7 @@ function CadastroDoUsuario({ usuario, aoFechar }: { usuario: UsuarioDetalhado; a
     bot_meuwatt: usuario.bot_meuwatt,
     bot_helper: usuario.bot_helper,
     bot_meuguarda: usuario.bot_meuguarda,
+    bot_minhafatura: usuario.bot_minhafatura,
   })
   const [ligadoA, setLigadoA] = useState(usuario.meuplano)
   const [ligando, setLigando] = useState(false)
@@ -760,6 +775,7 @@ function CadastroDoUsuario({ usuario, aoFechar }: { usuario: UsuarioDetalhado; a
         bot_meuwatt: temCelular && bot.bot_meuwatt,
         bot_helper: temCelular && bot.bot_helper,
         bot_meuguarda: temCelular && bot.bot_meuguarda,
+        bot_minhafatura: temCelular && bot.bot_minhafatura,
       })
     },
     onSuccess: () => {
@@ -850,6 +866,7 @@ function CadastroDoUsuario({ usuario, aoFechar }: { usuario: UsuarioDetalhado; a
           produtos={usuario.produtos}
           temCelular={Boolean(telefone.trim())}
           liberado={usuario.meuguarda_liberado}
+          minhaFatura={usuario.minhafatura_liberado}
           aoMudar={(campo, valor) => setBot((v) => ({ ...v, [campo]: valor }))}
         />
 

@@ -17,23 +17,26 @@ export const NOME_DO_PRODUTO: Record<Produto, string> = { meuwatt: 'meuWatt', me
 
 /** As partes do assistente do WhatsApp. Cada uma responde com o token PRÓPRIO da pessoa
  *  (`token`); o helper reconhece a pessoa pelo do meuWatt. O meuGuarda (câmeras) não pede token
- *  (`null`): ele confere a sessão do Gestão Solar da própria pessoa. */
+ *  (`null`): ele confere a sessão do Gestão Solar da própria pessoa. O minhaFatura também não: o Gestão
+ *  Solar diz a ele quem pergunta, e ele decide o que a pessoa vê. */
 export const PARTES_DO_BOT: { campo: ProdutoDoBot; rotulo: string; token: Produto | null }[] = [
   { campo: 'bot_meuwatt', rotulo: 'Geração (meuWatt)', token: 'meuwatt' },
   { campo: 'bot_meuplano', rotulo: 'Manutenção (meuPlano)', token: 'meuplano' },
   { campo: 'bot_helper', rotulo: 'Usina ao vivo (helper)', token: 'meuwatt' },
   { campo: 'bot_meuguarda', rotulo: 'Atuar nas câmeras (meuGuarda)', token: null },
+  { campo: 'bot_minhafatura', rotulo: 'Faturas (minhaFatura)', token: null },
 ]
 
-/** O que falta para LIGAR a parte, ou nulo: o celular, o token próprio, ou (atuação nas câmeras) o acesso ao
- *  meuGuarda liberado em Usuários. */
+/** O que falta para LIGAR a parte, ou nulo: o celular, o token próprio, ou o acesso liberado em Usuários (ao
+ *  meuGuarda, para atuar nas câmeras; ao minhaFatura, para consultar faturas). */
 export function faltaParaLigar(
   parte: { campo: ProdutoDoBot; token: Produto | null },
-  u: { telefone: string | null; produtos: Produto[]; meuguarda_liberado: boolean },
+  u: { telefone: string | null; produtos: Produto[]; meuguarda_liberado: boolean; minhafatura_liberado: boolean },
 ): string | null {
   if (!u.telefone) return 'o celular'
   if (parte.token !== null && !u.produtos.includes(parte.token)) return `o token próprio do ${NOME_DO_PRODUTO[parte.token]}`
   if (parte.campo === 'bot_meuguarda' && !u.meuguarda_liberado) return 'liberar o meuGuarda'
+  if (parte.campo === 'bot_minhafatura' && !u.minhafatura_liberado) return 'liberar o minhaFatura'
   return null
 }
 

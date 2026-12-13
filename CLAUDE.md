@@ -1353,6 +1353,27 @@ Banco de perguntas: os casos com `origem`
 "meuGuarda"; `"sem": ["bot_meuguarda"]` (a atuação) ou `["meuguarda_liberado"]` (o acesso) num caso tira só naquele
 processo (`testes-ia/rodar.py`).
 
+**Faturas pelo bot: o minhaFatura** (13/12/2026; plano em `docs/plano-bot.md` do repositório `gestaosolar/minhafatura`;
+`bff/app/services/assistente_minhafatura.py`, cliente em `clients/minhafatura.py`): a porta de lá
+(`<MINHAFATURA_WEB_URL>/api/interno/bot/{catalogo,quem,consulta}`, só leitura, com a `MINHAFATURA_CHAVE_INTERNA` em
+`X-Chave-Interna`) recebe QUEM pergunta e decide o que a pessoa vê; aqui só se repassa. Duas ferramentas: `minhafatura`
+(roda UMA consulta do catálogo de lá, que entra no prompt e fica guardado 10 min; a lista não é fixada aqui) e
+`duvida_de_fatura` (dúvida, reclamação, negociação e pedido de desconto não são com o bot: o sistema põe ao pé da
+resposta o contato `duvidas_com` de lá, em texto com o link `wa.me`, porque o gateway ainda não manda cartão de
+contato). O PDF da conta de energia vai como documento (só endereço https do minhaFatura, a régua de
+`interno_minhafatura._do_minhafatura`); o link da fatura vai pelo `ctx.rodape` e entra em `ctx.segredos` (abre a fatura
+sem login); o PIX copia e cola vai numa mensagem só dele. Quem: (1) a conta do GS com `gs_users.bot_minhafatura`
+(migração `e5a7c9d1f3b6`; nasce desligada, sem token, `BOT_TOKEN` = `None`; só liga com `minhafatura_liberado`, e tirar o
+acesso tira a parte: `cadastro.liberar_minhafatura`; oem-gs › Bot do WhatsApp e a linha minhaFatura da tela Usuários),
+identificada com os MESMOS dados do passe de entrada (`assistente_minhafatura.identidade`; um teste compara com
+`login_externo.assinar_login`); (2) o número que o GS NÃO conhece: antes do aviso de número não cadastrado, o bot
+pergunta `POST /quem {"telefone"}` (`de_fora`; o "sim" vale 5 min, o "não" 10 min e a falha 1 min, em memória) e, se
+for cliente ou vendedor de lá, atende só com as duas ferramentas e a identidade `{"telefone"}`
+(`assistente._atender_de_fora`: só texto, só leitura, conversa guardada pelo número com `gs_user_id` nulo, linha no
+Log do bot sem conta). O minhaFatura fora do ar, ou sem a chave neste servidor, não muda nada para ninguém: o número
+desconhecido recebe o aviso de sempre. Rotas declaradas em `sonda.MINHAFATURA` (não sondadas). Fora do conector do
+Claude (`api/v1/mcp.py`) e do banco de perguntas por enquanto.
+
 **Entrar sozinho nos produtos** (01/12/2026, o dono: "se eu estiver logado no gestão solar, quando eu entrar em qualquer
 produto é para entrar automaticamente"; contrato em `docs/CONTRATO_PASSE.md`, 2b): além do navegador em gestao.solar, a
 sessão de ENTRADA vai num COOKIE `gs_entrada` para todo `*.gestao.solar` (HttpOnly, SameSite=Lax, Secure, só no caminho

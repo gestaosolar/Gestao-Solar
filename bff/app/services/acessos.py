@@ -381,7 +381,8 @@ def mudou(db: Session, alvo: User, por: User | None, mudancas: list[str], onde: 
 #: o papel em palavras, para "papel: X → Y"
 PERFIL = {"administrador": "administrador da plataforma", "atendimento": "atendimento da plataforma",
           "gestor_empresa": "gerente da O&M", "tecnico": "técnico", "cliente": "dono de usina"}
-_BOT = {"bot_meuplano": "meuPlano", "bot_meuwatt": "meuWatt", "bot_helper": "helper", "bot_meuguarda": "meuGuarda"}
+_BOT = {"bot_meuplano": "meuPlano", "bot_meuwatt": "meuWatt", "bot_helper": "helper", "bot_meuguarda": "meuGuarda",
+        "bot_minhafatura": "minhaFatura"}
 
 
 def retrato(conta: User) -> dict:

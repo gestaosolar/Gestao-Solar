@@ -98,6 +98,9 @@ def liberar_bot(conta: User, campo: str, valor: bool) -> None:
         if campo == "bot_meuguarda" and not conta.meuguarda_liberado:
             raise HTTPException(status.HTTP_400_BAD_REQUEST,
                                 "Libere o meuGuarda para esta pessoa antes de ligar a atuação pelo WhatsApp.")
+        if campo == "bot_minhafatura" and not conta.minhafatura_liberado:
+            raise HTTPException(status.HTTP_400_BAD_REQUEST,
+                                "Libere o minhaFatura para esta pessoa antes de ligar as faturas pelo WhatsApp.")
         produto = BOT_TOKEN[campo]
         if produto is not None and not conta.tem_token(produto):
             raise HTTPException(status.HTTP_400_BAD_REQUEST,
@@ -111,6 +114,13 @@ def liberar_meuguarda(conta: User, valor: bool) -> None:
     conta.meuguarda_liberado = valor
     if not valor:
         conta.bot_meuguarda = False
+
+
+def liberar_minhafatura(conta: User, valor: bool) -> None:
+    """O acesso ao minhaFatura. Desligar tira as faturas pelo WhatsApp junto: sem acesso, não há o que consultar."""
+    conta.minhafatura_liberado = valor
+    if not valor:
+        conta.bot_minhafatura = False
 
 
 # --------------------------------------------------------------------------- leitura
@@ -265,6 +275,7 @@ async def gravar(db: Session, conta: User, empresa_id: int, *, nome: str | None 
         adotar_mensagens(db, conta)
         if novo_tel is None:
             conta.bot_meuplano = conta.bot_meuwatt = conta.bot_helper = conta.bot_meuguarda = False
+            conta.bot_minhafatura = False
 
 
 async def todas_as_pessoas(db: Session, empresa_id: int) -> list[dict[str, Any]] | None:

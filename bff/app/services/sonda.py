@@ -906,6 +906,21 @@ MEUGUARDA: list[Rota] = [
 ]
 
 
+#: O MINHAFATURA (locação de usina com desconto na conta, `clients/minhafatura.py`): a porta do bot de lá, só leitura,
+#: com a chave interna. Declarado e não sondado: a sonda roda com a conexão de uma empresa, e aqui quem responde é a
+#: pessoa que pergunta (a conta do GS ou o número dela); o bot exercita sob demanda.
+MINHAFATURA: list[Rota] = [
+    Rota("mf.catalogo", "GET", "/api/interno/bot/catalogo", "As consultas de fatura que o bot sabe pedir",
+         essencial=False, sonda=False, nao_sondada_porque="Lida pelo bot a cada 10 min, com a chave interna."),
+    Rota("mf.quem", "POST", "/api/interno/bot/quem",
+         "De quem é o número que o GS não conhece (cliente ou vendedor de lá) e o contato para dúvidas",
+         essencial=False, sonda=False, nao_sondada_porque="Exige a pessoa (a conta do GS ou o número dela)."),
+    Rota("mf.consulta", "POST", "/api/interno/bot/consulta",
+         "Faturas, conta de energia, link e PIX, comissões e créditos pelo bot", essencial=False, sonda=False,
+         nao_sondada_porque="Exige a pessoa e fica no log de acesso do minhaFatura."),
+]
+
+
 @dataclass
 class Resultado:
     """O que aconteceu com uma rota. `situacao` decide a cor na tela."""

@@ -669,7 +669,7 @@ export const desagruparConta = (apelido: string) =>
   api.delete<void>(`/pessoas/${apelido}`).then(() => undefined)
 
 /** O que o gerente liberou no assistente, por produto. */
-export type ProdutoDoBot = 'bot_meuplano' | 'bot_meuwatt' | 'bot_helper' | 'bot_meuguarda'
+export type ProdutoDoBot = 'bot_meuplano' | 'bot_meuwatt' | 'bot_helper' | 'bot_meuguarda' | 'bot_minhafatura'
 
 /** Uma conta como a PLATAFORMA a vê: papel, empresas, celular, bot e se a pessoa tem o
  *  token dela — nunca o token. */
@@ -1282,6 +1282,8 @@ export type UsuarioDetalhado = {
   termovision_liberado: boolean
   /** O acesso ao minhaFatura pelo "Entrar com o Gestão Solar" (o papel da pessoa lá é decidido lá). */
   minhafatura_liberado: boolean
+  /** Consultar faturas e contas de energia pelo WhatsApp. Só com o minhaFatura liberado; o que a pessoa vê é decidido lá. */
+  bot_minhafatura: boolean
   /** Tem a SENHA DE ATUAÇÃO que o bot pede antes de ação no equipamento (helper); o meuPlano confirma com Sim. */
   tem_senha_atuacao: boolean
   /** A pessoa do meuPlano a que o cadastro está ligado (nome), ou nulo: cadastro só daqui. */

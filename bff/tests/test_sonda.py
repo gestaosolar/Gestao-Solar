@@ -401,13 +401,14 @@ def test_o_catalogo_cobre_o_que_os_clientes_chamam():
     sem a sonda dizer nada. Este teste é o alarme quando alguém adiciona uma e esquece."""
     import inspect
 
-    from app.clients import helper_bot, meuguarda, meuplano, meuwatt
+    from app.clients import helper_bot, meuguarda, meuplano, meuwatt, minhafatura
 
     for modulo, catalogo in (
         (meuwatt, sonda.MEUWATT),
         (meuplano, sonda.MEUPLANO),
         (helper_bot, sonda.HELPER),
         (meuguarda, sonda.MEUGUARDA),
+        (minhafatura, sonda.MINHAFATURA),
     ):
         fonte = inspect.getsource(modulo)
         # Só os caminhos fixos: os montados com f-string variável não dão para casar por
@@ -488,6 +489,13 @@ def test_todo_caminho_do_cliente_esta_no_catalogo():
     assert _fora_do_catalogo(meuwatt, sonda.MEUWATT) == set()
     assert _fora_do_catalogo(meuplano, sonda.MEUPLANO) == set()
     assert _fora_do_catalogo(meuguarda, sonda.MEUGUARDA) == set()
+
+
+def test_a_porta_do_minhafatura_esta_no_catalogo():
+    """A porta do bot no minhaFatura, nos dois sentidos (num teste só dela: o de cima para no 1º cliente que falha)."""
+    from app.clients import minhafatura
+
+    assert _caminhos_do_cliente(minhafatura) == _moldes_do_catalogo(sonda.MINHAFATURA)
 
 
 def test_o_inverso_reprova_quando_uma_rota_some_do_catalogo():

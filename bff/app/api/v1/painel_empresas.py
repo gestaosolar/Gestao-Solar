@@ -160,7 +160,8 @@ class UsuarioDaEmpresaOut(BaseModel):
     telefone: str | None = None
     #: Usinas concedidas a esta pessoa (as desta empresa, quando a lista é de uma empresa).
     usinas: int = 0
-    #: O que o gerente liberou no assistente (`bot_meuwatt`, `bot_meuplano`, `bot_helper`, `bot_meuguarda`)
+    #: O que o gerente liberou no assistente (`bot_meuwatt`, `bot_meuplano`, `bot_helper`, `bot_meuguarda`,
+    #: `bot_minhafatura`)
     #: e o que responde de fato — liberado E com o token PRÓPRIO da pessoa.
     bot: list[str] = []
     bot_ativo: list[str] = []

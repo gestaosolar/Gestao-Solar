@@ -65,9 +65,10 @@ class Perfil(StrEnum):
 
 #: O token PRÓPRIO que cada parte do assistente exige. O helper reconhece a pessoa pelo token
 #: do meuWatt dela (contrato `docs/bot.md` do mw-modbus-helper). O meuGuarda (câmeras) não pede
-#: token: ele confere a sessão do GS da própria pessoa no `/eu` daqui (`clients/meuguarda.py`).
+#: token: ele confere a sessão do GS da própria pessoa no `/eu` daqui (`clients/meuguarda.py`). O minhaFatura (faturas)
+#: também não: a porta de lá recebe do GS quem pergunta e decide o que a pessoa vê (`clients/minhafatura.py`).
 BOT_TOKEN: dict[str, str | None] = {"bot_meuwatt": "meuwatt", "bot_meuplano": "meuplano", "bot_helper": "meuwatt",
-                                    "bot_meuguarda": None}
+                                    "bot_meuguarda": None, "bot_minhafatura": None}
 
 
 class User(Base):
@@ -143,6 +144,10 @@ class User(Base):
     #: e o minhaFatura recusa o falso. O papel da pessoa lá (gerente, operador, vendedor, cliente) é decidido lá.
     #: Sistema novo: todos nascem SEM, o gerente libera. Migração `d3f5a7b9c1e4`.
     minhafatura_liberado: Mapped[bool] = mapped_column(Boolean, default=False, server_default="0")
+    #: As FATURAS pelo WhatsApp (minhaFatura: faturas, contas de energia, link e PIX; só consulta). Só com o minhaFatura
+    #: liberado (`minhafatura_liberado`); sem token: o que a pessoa vê é decidido lá. Nasce desligada para todos.
+    #: Migração `e5a7c9d1f3b6`.
+    bot_minhafatura: Mapped[bool] = mapped_column(Boolean, default=False, server_default="0")
     #: A senha que o bot pede antes de AÇÃO no equipamento (helper: ligar, desligar, gravar) — só
     #: números, 6 a 8, e nunca a de login. Ação do meuPlano (criar/fechar OS) confirma com SIM.
     senha_atuacao_hash: Mapped[str | None] = mapped_column(String(255), nullable=True)

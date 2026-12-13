@@ -2,7 +2,9 @@
 
 1. A mensagem chega pelo gateway (`/api/v1/interno/whatsapp/evento`).
 2. O número é casado com uma conta do Gestão Solar (`gs_users.telefone`). Sem conta, não há
-   conversa: o bot é uma tecnologia do Gestão Solar.
+   conversa: o bot é uma tecnologia do Gestão Solar. A exceção (13/12/2026): o número que o
+   minhaFatura reconhece como cliente ou vendedor de lá conversa só sobre as faturas dele
+   (`_atender_de_fora`, `assistente_minhafatura`).
 3. Um orquestrador (DeepSeek, uma chamada por rodada) escolhe as ferramentas:
    - GERAÇÃO → API do meuWatt (`assistente_geracao`), só das usinas concedidas;
    - MANUTENÇÃO → o assistente do meuPlano, falando como esta pessoa (`manutencao`).
@@ -52,6 +54,7 @@ from app.services import assistente_helper as helper
 from app.services import assistente_paradas as par
 from app.services import assistente_catalogo as catalogo
 from app.services import assistente_meuguarda as mg
+from app.services import assistente_minhafatura as mf
 from app.services import assistente_termovision as tv
 from app.services import assistente_campo as campo
 from app.services import assistente_mapa as mapa
@@ -483,7 +486,7 @@ FERRAMENTAS = {**ger.FERRAMENTAS, "manutencao": (manutencao, _MANUTENCAO),
                "lugares_da_equipe": (local.lugares_da_equipe, local.FERRAMENTA_LISTA_LUGARES),
                **helper.FERRAMENTAS, **cad.FERRAMENTAS,
                **par.FERRAMENTAS, **mg.FERRAMENTAS, **campo.FERRAMENTAS, **tv.FERRAMENTAS, **auto_bot.FERRAMENTAS,
-               **caixa_bot.FERRAMENTAS, **aviso_cliente.FERRAMENTAS, **wiki.FERRAMENTAS}
+               **caixa_bot.FERRAMENTAS, **aviso_cliente.FERRAMENTAS, **wiki.FERRAMENTAS, **mf.FERRAMENTAS}
 
 
 #: Mensagem mais velha que isto não é respondida (fica no log como `atrasada`).
@@ -1015,6 +1018,8 @@ def permitidas(user) -> list[str]:
     """As ferramentas que a IA RECEBE para esta pessoa — liberadas pelo gerente, por produto,
     E com o token dela (`User.bot_ativo`). A que não vem na lista não existe para o modelo
     (nem para `_executar`)."""
+    if isinstance(user, mf.DeFora):                          # sem conta no GS, conhecida só pelo minhaFatura: só o
+        return list(mf.FERRAMENTAS)                          # que é de lá (`_atender_de_fora`)
     nomes: list[str] = []
     ativo = user.bot_ativo
     if "bot_meuwatt" in ativo:
@@ -1032,6 +1037,7 @@ def permitidas(user) -> list[str]:
         nomes += list(helper.FERRAMENTAS)
     nomes += mg.permitidas(user)
     nomes += tv.permitidas(user)                             # 'Processar <usina>' no TermoVision
+    nomes += mf.permitidas(user)                             # as faturas da locação com desconto (minhaFatura)
     if {"bot_meuplano", "bot_meuwatt"} <= ativo:            # a foto do mapa: o mapa e a cor com os tokens DELA
         nomes.append("mapa_equipamento")
     nomes += [n for n in campo.permitidas(user) if n not in nomes]   # o técnico em campo: posição, plaqueta, foto
@@ -1078,6 +1084,8 @@ def _texto_das_cameras(nomes: list[str]) -> str:
 
 
 def _sistema(ctx: ger.Contexto) -> str:
+    if isinstance(ctx.user, mf.DeFora):                      # sem conta no GS: só as faturas dela, nada de usina
+        return mf.sistema_de_fora(ctx.user)
     usinas = (f"o meuWatt não respondeu agora ({ctx.mw_falha}): geração indisponível nesta mensagem"
               if ctx.mw_falha else ", ".join(u["nome"] for u in ctx.usinas.values()) or "nenhuma com monitoramento")
     ativo = ctx.user.bot_ativo
@@ -1090,6 +1098,8 @@ def _sistema(ctx: ger.Contexto) -> str:
     if tv.permitidas(ctx.user):
         areas.append("o TermoVision (voos de drone): 'Processar <usina>' → `processar_usina`; comandos que mudam algo "
                      "(zonas, motor de mesas 1V/2V, apagar, link público) → `comando_termovision`")
+    if mf.permitidas(ctx.user):
+        areas.append("as faturas e as contas de energia da locação com desconto (minhaFatura)")
     return f"""Você é o assistente do Gestão Solar no WhatsApp. Hoje é {ger.hoje().isoformat()} e agora são {agora():%H:%M} (America/Sao_Paulo,
 o relógio do servidor: é a ÚNICA hora que vale; nunca a deduza das mensagens nem do relógio de câmera, inversor ou
 outro sistema).
@@ -1238,7 +1248,7 @@ de memória.
 - Arquivo/gráfico com `enviado_no_chat: true` já chegou: só confirme, não repita link.
 - Se uma ferramenta disser que a VPN das usinas está parada (ou que o helper está fora), não tente outra rota: diga
   isso à pessoa, com desde quando.
-{_texto_do_helper(permitidas(ctx.user))}{_texto_das_cameras(permitidas(ctx.user))}
+{_texto_do_helper(permitidas(ctx.user))}{_texto_das_cameras(permitidas(ctx.user))}{mf.prompt(permitidas(ctx.user))}
 - Fora dessas áreas, diga com gentileza que não consegue ajudar. Assunto de usina ou de O&M (procedimento, manual,
   configuração, contato, e-mail de concessionária) que a geração e o helper não respondem vai ao meuPlano
   (`manutencao`) ANTES de você dizer que não sabe."""
@@ -1281,7 +1291,8 @@ FONTE_DO_MODULO = {"assistente_geracao": "meuWatt", "assistente_series": "meuWat
                    "assistente_campo": "meuPlano", "assistente_helper": "helper", "assistente_meuguarda": "meuGuarda",
                    "assistente_termovision": "TermoVision", "assistente_automacoes": "Gestão Solar",
                    "assistente_cadastro": "Gestão Solar", "assistente_mapa": "mapa da usina no Gestão Solar",
-                   "assistente_caixa": "a sua caixa do WhatsApp", "assistente_wiki": "meuPlano"}
+                   "assistente_caixa": "a sua caixa do WhatsApp", "assistente_wiki": "meuPlano",
+                   "assistente_minhafatura": "minhaFatura"}
 FONTE_DA_FERRAMENTA = {"gemeo": "gêmeo digital do meuWatt", "gemeo_dia": "gêmeo digital do meuWatt",
                        "gemeo_regua": "gêmeo digital do meuWatt", "gemeo_config": "gêmeo digital do meuWatt",
                        "formulario_de_cadastro": None, "procurar_consulta": None}
@@ -1389,6 +1400,8 @@ def de_memoria(texto: str, pedido: str) -> bool:
 
 async def responder(ctx: ger.Contexto, historico: list[dict], aviso: str = "") -> str:
     """`aviso`: o que o sistema diz à IA só nesta mensagem (`CANCELADA_PARA_A_IA`)."""
+    if "minhafatura" in permitidas(ctx.user):
+        await mf.preparar()                               # o catálogo das consultas de lá (10 min) entra no prompt
     msgs: list[dict] = [{"role": "system", "content": _sistema(ctx) + aviso}, *historico]
     ferramentas = [FERRAMENTAS[n][1] for n in permitidas(ctx.user)
                    if not (getattr(ctx, "automacao", False) and n in auto_bot.SO_NA_CONVERSA)]   # a automação só lê
@@ -2000,6 +2013,49 @@ async def _ouvir(db: Session, user: User, evento: dict) -> tuple[str, str | None
     return (texto, None) if texto else ("", "Não entendi nada nesse áudio. Mande de novo ou em texto.")
 
 
+async def _atender_de_fora(db: Session, pessoa: mf.DeFora, evento: dict, texto: str, inicio: float,
+                           enviada: datetime | None, fim: asyncio.Event) -> None:
+    """O turno de quem NÃO tem conta no GS e o minhaFatura reconheceu pelo número (cliente ou vendedor de lá,
+    13/12/2026): só as ferramentas do minhaFatura, cada consulta com `{"telefone": …}`. Só texto e só leitura: sem
+    senha de atuação, sem ação, sem fila. A conversa fica guardada pelo número, sem conta (`gs_user_id` nulo)."""
+    telefone = pessoa.telefone
+    if not texto:
+        if fotos.e_foto(evento) and not await fotos.e_a_ultima(telefone, evento.get("id")):
+            return                                         # do álbum, só a última responde
+        await _texto(telefone, mf.SO_TEXTO)
+        _registrar(db, telefone, None, "sem_texto", pergunta=f"[{evento.get('tipo') or 'mídia'}]",
+                   resposta=mf.SO_TEXTO, em=enviada)
+        return
+    tarefa = asyncio.create_task(_digitando_enquanto(evento.get("wamid"), fim))
+    conv = db.scalar(select(ConversaWhatsapp).where(ConversaWhatsapp.telefone == telefone))
+    if conv is None:
+        conv = ConversaWhatsapp(telefone=telefone, gs_user_id=None, mensagens="[]")
+        db.add(conv)
+    elif conv.gs_user_id is not None:                      # o número era de uma conta do GS: a conversa dela não entra
+        conv.mensagens, conv.gs_user_id = "[]", None
+    historico, revelados, _digitados = _ler_conversa(conv)
+    historico.append({"role": "user", "content": texto})
+    ctx = ger.Contexto(db=db, user=pessoa, telefone=telefone, pedido=texto, mensagem_id=evento.get("id"))
+    if not get_settings().deepseek_api_key:
+        resposta = "O bot está desligado neste ambiente (falta a chave da IA)."
+    else:
+        resposta = await responder(ctx, [*_para_fora(historico[:-1], revelados), historico[-1]])
+        if fonte := linha_da_fonte(ctx, resposta):         # de onde veio e de quando é: texto do sistema
+            resposta += "\n\n" + fonte
+    if ctx.rodape:                                         # o link da fatura, o contato das dúvidas: texto do sistema
+        resposta += "\n\n" + "\n\n".join(ctx.rodape)
+    historico.append({"role": "assistant", "content": resposta})
+    valores = list(dict.fromkeys([*revelados, *ctx.segredos]))   # o link da fatura some do log e do gateway
+    _gravar_conversa(conv, historico, valores, [])
+    _guardar(db)
+    fim.set()
+    await tarefa
+    saiu = await _texto(telefone, para_whatsapp(resposta), valores)
+    _registrar(db, telefone, None, "respondeu" if saiu else "erro", pergunta=texto, resposta=resposta,
+               ferramentas=ctx.ferramentas, inicio=inicio, em=enviada, valores=valores,
+               erro=None if saiu else "A resposta não saiu pelo gateway.")
+
+
 async def _ocultar_no_gateway(mensagem_id: Any, texto: str) -> None:
     """A senha digitada sai também do gateway (a linha da mensagem e a entrega crua da Meta):
     fica o texto sem ela — a frase continua legível."""
@@ -2087,6 +2143,12 @@ async def _atender(evento: dict) -> None:
                             "e não foi respondida.")
             return
         if user is None:
+            # Antes de recusar o número: ele pode ser de um cliente ou vendedor do minhaFatura, que não tem conta no GS
+            # (13/12/2026). O "não" e a falha de lá ficam guardados por pouco tempo; sem resposta, segue como sempre.
+            de_fora = await mf.de_fora(telefone)
+            if de_fora is not None:
+                await _atender_de_fora(db, de_fora, evento, seguro, inicio, enviada, fim)
+                return
             if evento.get("tipo") in ("text", "audio", "button", "interactive"):
                 await _texto(telefone, DESCONHECIDO)
                 _registrar(db, telefone, None, "sem_conta", pergunta=pergunta, resposta=DESCONHECIDO, em=enviada)

@@ -58,7 +58,7 @@ def _memoria_do_bot_limpa():
     a lista de usinas do meuWatt. Cada teste tem banco novo e os ids recomeçam: sem limpar,
     o que um teste deixou valeria para a conta de mesmo id do seguinte."""
     from app.services import assistente, assistente_catalogo, assistente_fotos, assistente_geracao, assistente_helper, assistente_pdf
-    from app.services import assistente_series, assistente_zelador
+    from app.services import assistente_minhafatura, assistente_series, assistente_zelador
 
     for guardado in (assistente_fotos._RECEBIDAS, assistente_pdf._ESPERANDO, assistente_pdf._ZONA_ATE, assistente_pdf._AVISAR, assistente_pdf._RECEBIDOS,
                      assistente_helper.PENDENTES, assistente_helper._ERROS, assistente_helper._BLOQUEIO,
@@ -68,7 +68,7 @@ def _memoria_do_bot_limpa():
                      assistente._TRAVAS, assistente_catalogo._CACHE, assistente_series._APELIDOS,
                      assistente_series._GRANDEZAS, assistente_series._STRINGS, assistente_series._COMUNICACAO,
                      assistente_series._GERACAO, assistente_zelador._PERGUNTA, assistente_zelador._DITO,
-                     assistente_zelador._CONFERIDO):
+                     assistente_zelador._CONFERIDO, assistente_minhafatura._CATALOGO, assistente_minhafatura._QUEM):
         guardado.clear()
     assistente_helper._VPN = None                     # a VPN conferida num teste não vale no seguinte
     yield
