@@ -603,7 +603,7 @@ sem a chave certa, 401). Código: `bff/app/api/v1/interno_minhafatura.py`; teste
 - O celular é o da conta do GS da pessoa. Resposta, sempre 200: `{enviado, motivo}`. `enviado: false` com o porquê
   quando: a pessoa não existe, está desligada ou sem o minhaFatura liberado; não tem celular; está **fora da janela de
   24 h** (não escreveu ao bot nas últimas 24 h); o PDF não baixou; o gateway ou a Meta recusaram.
-- **Fora da janela de 24 h nada sai.** A Meta só aceita modelo aprovado, e os cinco da conta (`gs_aviso`,
-  `gs_energia_semana`, `gs_manutencao_iniciada`, `gs_manutencao_concluida`, `gs_relatorio_geracao`) falam de usina e de
-  manutenção. Para a fatura sair a qualquer hora falta criar e aprovar na Meta um modelo de fatura e ligá-lo aqui.
+- **Fora da janela de 24 h sai o modelo.** Com `modelo: {nome, parametros[5]}` no corpo (`gs_fatura_do_mes`,
+  `gs_fatura_lembrete` ou `gs_fatura_lembrete_2`, aprovados na Meta em 14/12/2026; o último campo é o link da fatura, do
+  minhaFatura), quem está fora da janela recebe o modelo no lugar do texto, sem o PDF. Sem `modelo`, nada sai fora dela.
 - A mensagem leva a origem `minhafatura` e passa pela trava de horário (o evento é o toque em Enviar).

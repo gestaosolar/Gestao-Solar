@@ -287,3 +287,31 @@ def test_o_aviso_sai_pelo_push_do_aplicativo_e_pelo_whatsapp_na_janela(http, db,
     assert r["whatsapp"] is True and mandados[-1]["texto"].endswith("Abrir o funil: https://fatura.gestao.solar/funil?funil=pagamentos")
     assert http.post(A, json={**corpo, "pessoa": "ninguem"}, headers=H).json()["motivo"] == mf.SEM_CONTA
     assert http.post(A, json={**corpo, "link": {"url": "https://outro.site/x", "titulo": "x"}}, headers=H).status_code == 400
+
+
+def test_fora_da_janela_sai_o_modelo_aprovado_na_meta(http, db, mandados, monkeypatch):
+    modelos = []
+
+    async def enviar_template(**kw):
+        modelos.append(kw)
+        return mandados[0]
+    monkeypatch.setattr(whatsapp, "enviar_template", enviar_template)
+    u = _cliente(db, "calado")
+    link = "https://fatura.gestao.solar/f/abc"
+    corpo = {"pessoa": u.apelido, "texto": "Sua fatura.",
+             "modelo": {"nome": "gs_fatura_do_mes", "parametros": ["Padaria\n Central", "dezembro", "R$ 1.250,00", "15/12", link]}}
+    assert http.post(URL, headers=H, json=corpo).json() == {"enviado": True, "motivo": None}
+    assert len(mandados) == 1 and modelos[0]["template"] == "gs_fatura_do_mes" and modelos[0]["telefone"] == u.telefone
+    assert modelos[0]["parametros"] == ["Padaria Central", "dezembro", "R$ 1.250,00", "15/12", link]
+    assert modelos[0]["evento_em"] and modelos[0]["origem"] == "minhafatura"
+    mandados[0].update(ok=False, erro="(#131042) pagamento")                   # a Meta recusou: nunca "enviado"
+    r = http.post(URL, headers=H, json=corpo).json()
+    assert r["enviado"] is False and "131042" in r["motivo"]
+    mandados[0].update(ok=True)
+    # modelo de fora da lista, link de fora e campo vazio: 400, nada sai
+    for troca in ({"nome": "gs_aviso"}, {"parametros": ["a", "b", "c", "d", "https://outro.site/x"]}, {"parametros": ["a", " ", "c", "d", link]}):
+        assert http.post(URL, headers=H, json={**corpo, "modelo": {**corpo["modelo"], **troca}}).status_code == 400
+    assert len(modelos) == 2
+    _escreveu(db, u)                                                           # na janela vai o texto, não o modelo
+    assert http.post(URL, headers=H, json=corpo).json()["enviado"] is True
+    assert len(modelos) == 2 and mandados[-1]["tipo"] == "text"

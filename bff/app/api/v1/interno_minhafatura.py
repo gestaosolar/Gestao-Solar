@@ -5,8 +5,8 @@ Lá, alguém da equipe confere a fatura e toca em Enviar; o servidor do minhaFat
 minhaFatura não escolhe número. A resposta é sempre `{enviado, motivo}` e nunca um "ok" sem prova: sem celular, fora da
 janela de 24 h, o PDF que não baixou e a recusa do gateway voltam como `enviado: false`, com o porquê em português.
 
-Fora da janela de 24 h a Meta só aceita modelo aprovado, e a conta ainda não tem modelo de FATURA (os aprovados falam
-de usina e de manutenção): enquanto ele não existir, só recebe quem escreveu ao bot nas últimas 24 h.
+Fora da janela de 24 h a Meta só aceita modelo aprovado: o minhaFatura manda junto o `modelo` (um dos três de fatura,
+aprovados em 14/12/2026) e, fora da janela, sai ele no lugar do texto. Sem `modelo`, só recebe quem está na janela.
 """
 
 import logging
@@ -33,7 +33,9 @@ router = APIRouter(prefix="/api/v1/interno/minhafatura", tags=["interno · minha
 TETO_PDF = 10 * 1024 * 1024
 SEM_CONTA = "Esta pessoa não tem conta ativa no Gestão Solar com o minhaFatura liberado."
 FORA_DA_JANELA = ("Fora da janela de 24 h do WhatsApp: a pessoa não escreveu ao bot do Gestão Solar nas últimas 24 "
-                  "horas, e ainda não há modelo de mensagem de fatura aprovado na Meta.")
+                  "horas, e esta mensagem não tem modelo aprovado na Meta.")
+#: os modelos de fatura aprovados na Meta, todos com cinco campos no corpo
+MODELOS = ("gs_fatura_do_mes", "gs_fatura_lembrete", "gs_fatura_lembrete_2")
 
 
 def _porta(request: Request) -> None:
@@ -51,6 +53,11 @@ class _Documento(BaseModel):
     nome: str = Field(min_length=1, max_length=120)
 
 
+class _Modelo(BaseModel):
+    nome: str = Field(max_length=40)
+    parametros: list[str] = Field(min_length=5, max_length=5)
+
+
 class _Envio(BaseModel):
     pessoa: str = Field(min_length=1, max_length=120)
     texto: str = Field(min_length=1, max_length=500)       # com o link, cabe na legenda do documento (1.024)
@@ -58,6 +65,8 @@ class _Envio(BaseModel):
     documento: _Documento | None = None
     #: o mesmo envio pedido de novo com a mesma chave não sai duas vezes (o gateway devolve o da primeira vez)
     chave: str | None = Field(None, min_length=1, max_length=80)
+    #: o que sai FORA da janela de 24 h, no lugar do texto (sem o PDF: o link da fatura vai no último campo)
+    modelo: _Modelo | None = None
 
 
 class _Saida(BaseModel):
@@ -97,10 +106,32 @@ async def enviar(b: _Envio, db: Session = Depends(get_db)) -> _Saida:
         return _Saida(enviado=False, motivo=SEM_CONTA)
     if not user.telefone:
         return _Saida(enviado=False, motivo="A pessoa não tem celular cadastrado no Gestão Solar.")
-    if not automacoes.na_janela(db, user):
+    parametros = None
+    if b.modelo:
+        if b.modelo.nome not in MODELOS:
+            raise HTTPException(status.HTTP_400_BAD_REQUEST, "Modelo desconhecido.")
+        # a Meta recusa campo vazio, com quebra de linha ou muito espaço; o link é sempre o último e é do minhaFatura
+        parametros = [" ".join(p.split())[:200] for p in b.modelo.parametros]
+        parametros[-1] = _do_minhafatura(parametros[-1])
+        if not all(parametros):
+            raise HTTPException(status.HTTP_400_BAD_REQUEST, "O modelo tem campo vazio.")
+    na_janela = automacoes.na_janela(db, user)
+    if not na_janela and not parametros:
         return _Saida(enviado=False, motivo=FORA_DA_JANELA)
     telefone = user.telefone
     db.commit()                                             # solta a conexão enquanto o minhaFatura e o gateway respondem
+    if not na_janela:
+        try:
+            r = await whatsapp.enviar_template(
+                telefone=telefone, template=b.modelo.nome, parametros=parametros, origem="minhafatura",
+                evento_em=datetime.now(UTC), idempotencia=f"minhafatura:{b.chave}" if b.chave else None)
+        except whatsapp.GatewayIndisponivel as exc:
+            log.warning("minhafatura: o gateway não mandou o modelo a %s: %s", user.apelido, exc)
+            return _Saida(enviado=False, motivo=f"O WhatsApp do Gestão Solar não mandou: {str(exc)[:200]}")
+        if not (r or {}).get("ok"):
+            erro = str((r or {}).get("erro") or "sem resposta do gateway")[:200]
+            return _Saida(enviado=False, motivo=f"O WhatsApp recusou a mensagem: {erro}")
+        return _Saida(enviado=True)
     texto = b.texto.strip() + (f"\n\n{b.link.titulo}: {link}" if link else "")
     pdf = None
     if doc:
