@@ -16,6 +16,7 @@ cliente ou à equipe (prompt, descrição de ferramenta, frase fixa) fala assim,
 - Dúvida, reclamação, negociação e pedido de desconto não são com o bot: o sistema manda o contato cadastrado lá.
 """
 
+import base64
 import logging
 import re
 from dataclasses import dataclass
@@ -201,6 +202,51 @@ async def de_fora(telefone: str) -> DeFora | None:
         pessoa, prazo = None, FALHA_S
     _QUEM[telefone] = (monotonic() + prazo, pessoa)
     return pessoa
+
+
+# --------------------------------------------------------------------------- o comprovante de pagamento
+
+#: No máximo isto de arquivos por número a cada hora vão à leitura de lá (cada um custa uma chamada de IA)
+COMPROVANTES_POR_HORA = 6
+_ARQUIVOS: dict[str, list[float]] = {}
+
+
+def _e_cliente(user) -> bool:
+    """Só quem NÃO é da equipe: o número sem conta no GS, ou a conta de cliente (a que a ficha do minhaFatura cria). A foto
+    do técnico e a conta de energia do gestor seguem os fluxos deles."""
+    if user is None:
+        return True
+    from app.services import pessoas
+    return pessoas.escopo_do_perfil(user.perfil) == "cliente"
+
+
+async def comprovante(db, evento: dict, telefone: str, user, texto: str) -> dict | None:
+    """O comprovante de pagamento da locação e a conversa curta sobre ele (qual conta? o valor é esse? «já paguei»): o
+    minhaFatura decide e manda a frase pronta (`{texto, botoes?}`); aqui só se repassa. None = não é assunto de lá, o
+    minhaFatura não está ligado ou não respondeu: o turno segue como sempre. Nunca levanta."""
+    if not disponivel() or not telefone or not _e_cliente(user):
+        return None
+    tipo, mime = evento.get("tipo"), str((evento.get("midia") or {}).get("mime") or "")
+    corpo: dict = {"telefone": telefone, **({"gs": identidade(db, user)} if user is not None else {})}
+    try:
+        if tipo == "image" or (tipo == "document" and (mime.startswith("image/") or mime == "application/pdf")):
+            t0 = monotonic()
+            vistos = [t for t in _ARQUIVOS.get(telefone, []) if t0 - t < 3600]
+            if len(vistos) >= COMPROVANTES_POR_HORA or not evento.get("id"):
+                return None
+            if len(_ARQUIVOS) > 2000:                      # ponytail: teto bruto, como o `_QUEM`
+                _ARQUIVOS.clear()
+            _ARQUIVOS[telefone] = [*vistos, t0]
+            conteudo, _ = await whatsapp.baixar_midia(int(evento["id"]))
+            r = await porta.comprovante({**corpo, "arquivo_b64": base64.b64encode(conteudo).decode()})
+        elif tipo in ("text", "button", "interactive") and (texto or evento.get("botao")):
+            r = await porta.resposta({**corpo, "texto": (texto or "")[:1000], "botao": evento.get("botao")})
+        else:
+            return None
+    except Exception:                                      # noqa: BLE001 — o minhaFatura fora nunca derruba o bot
+        log.warning("minhafatura: não respondeu sobre o comprovante", exc_info=True)
+        return None
+    return r if isinstance(r, dict) and r.get("atende") is True and r.get("texto") else None
 
 
 # --------------------------------------------------------------------------- as ferramentas

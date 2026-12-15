@@ -918,6 +918,12 @@ MINHAFATURA: list[Rota] = [
     Rota("mf.consulta", "POST", "/api/interno/bot/consulta",
          "Faturas, conta de energia, link e PIX, comissões e créditos pelo bot", essencial=False, sonda=False,
          nao_sondada_porque="Exige a pessoa e fica no log de acesso do minhaFatura."),
+    Rota("mf.comprovante", "POST", "/api/interno/bot/comprovante",
+         "O comprovante de pagamento que o cliente manda pelo WhatsApp (lido e conferido lá)", essencial=False, sonda=False,
+         nao_sondada_porque="Exige o arquivo do cliente e grava no minhaFatura."),
+    Rota("mf.resposta", "POST", "/api/interno/bot/resposta",
+         "A resposta do cliente à pergunta sobre o comprovante (qual conta, o valor) e o «já paguei»", essencial=False, sonda=False,
+         nao_sondada_porque="Exige a conversa do cliente e grava no minhaFatura."),
 ]
 
 

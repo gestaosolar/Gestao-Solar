@@ -253,3 +253,37 @@ def test_a_senha_provisoria_nao_recebe_o_passe_do_minhafatura_antes_de_ser_troca
     db.refresh(u)
     assert u.trocar_senha is False and conferir_senha("so-minha-123", u.senha_hash)
     assert http.post(url, json=corpo).status_code == 401                          # a provisória morreu
+
+
+# ---------- o aviso da operação ao gerente (15/12/2026): push do aplicativo e, na janela, WhatsApp ----------
+def test_o_aviso_sai_pelo_push_do_aplicativo_e_pelo_whatsapp_na_janela(http, db, mandados, monkeypatch):
+    from app.models.permissao import Dispositivo
+    from app.services import push
+
+    pushes = []
+
+    async def enviar(tokens, titulo, corpo, dados=None, *, evento_em):
+        pushes.append((tokens, titulo, corpo, dados))
+        return push.Resultado(enviados=len(tokens), invalidos=["ExponentPushToken[morto]"])
+    monkeypatch.setattr(push, "enviar", enviar)
+    u = _cliente(db, "gerente.um")
+    corpo = {"pessoa": u.apelido, "titulo": "Comprovante para conferir", "texto": "Maria: valor diferente da fatura.",
+             "link": {"url": "https://fatura.gestao.solar/funil?funil=pagamentos", "titulo": "Abrir o funil"}}
+    A = "/api/v1/interno/minhafatura/avisar"
+    assert http.post(A, json=corpo, headers={"X-Sistema": "minhafatura", "X-Chave-Interna": "errada"}).status_code == 401
+    # sem aparelho e fora da janela: nada sai, e a resposta diz por quê (nunca "avisado" sem ter saído)
+    r = http.post(A, json=corpo, headers=H).json()
+    assert (r["push"], r["whatsapp"]) == (0, False) and "sem aparelho" in r["motivo"] and len(mandados) == 1
+    # com o aplicativo: o push sai mesmo fora da janela, e o token morto é apagado
+    db.add_all([Dispositivo(user_id=u.id, token="ExponentPushToken[vivo]"), Dispositivo(user_id=u.id, token="ExponentPushToken[morto]")])
+    db.commit()
+    r = http.post(A, json=corpo, headers=H).json()
+    assert r == {"push": 2, "whatsapp": False, "motivo": None} and pushes[0][1:3] == ("Comprovante para conferir", "Maria: valor diferente da fatura.")
+    assert pushes[0][3] == {"tipo": "minhafatura", "url": "https://fatura.gestao.solar/funil?funil=pagamentos"}
+    assert [d.token for d in db.query(Dispositivo)] == ["ExponentPushToken[vivo]"]
+    # na janela de 24 h: sai também pelo WhatsApp, com o link
+    _escreveu(db, u)
+    r = http.post(A, json=corpo, headers=H).json()
+    assert r["whatsapp"] is True and mandados[-1]["texto"].endswith("Abrir o funil: https://fatura.gestao.solar/funil?funil=pagamentos")
+    assert http.post(A, json={**corpo, "pessoa": "ninguem"}, headers=H).json()["motivo"] == mf.SEM_CONTA
+    assert http.post(A, json={**corpo, "link": {"url": "https://outro.site/x", "titulo": "x"}}, headers=H).status_code == 400

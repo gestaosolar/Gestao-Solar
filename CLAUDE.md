@@ -1361,6 +1361,16 @@ Banco de perguntas: os casos com `origem`
 "meuGuarda"; `"sem": ["bot_meuguarda"]` (a atuação) ou `["meuguarda_liberado"]` (o acesso) num caso tira só naquele
 processo (`testes-ia/rodar.py`).
 
+**Comprovante de pagamento pelo bot: o minhaFatura decide** (15/12/2026; plano em claude.ai/artifact/5q6KEwvKByV3kq2EGtCZb1): a
+foto/PDF, o texto e o botão de quem NÃO é da equipe (número sem conta, ou conta de portão cliente:
+`assistente_minhafatura._e_cliente`) passam primeiro por `mf.comprovante`, logo antes do ramo `user is None` de
+`assistente._atender`: a mídia vai a `POST /api/interno/bot/comprovante` de lá (base64; no máximo 6 arquivos por hora por
+número) e o texto/botão a `/resposta`. `atende: true` traz a frase pronta (e até 3 botões `mf:…`), que sai como veio e fica
+no Log do bot com a ferramenta `minhafatura_comprovante`; `atende: false`, erro ou o minhaFatura fora = o turno segue como
+sempre. Nenhuma decisão nem frase do comprovante mora aqui. E `POST /api/v1/interno/minhafatura/avisar` (chave do
+minhaFatura) avisa o gerente de lá pelo push do aplicativo do GS (sempre que há aparelho) e pelo WhatsApp (na janela de 24
+h), dizendo o que saiu.
+
 **Faturas pelo bot: o minhaFatura** (13/12/2026; plano em `docs/plano-bot.md` do repositório `gestaosolar/minhafatura`;
 `bff/app/services/assistente_minhafatura.py`, cliente em `clients/minhafatura.py`): a porta de lá
 (`<MINHAFATURA_WEB_URL>/api/interno/bot/{catalogo,quem,consulta}`, só leitura, com a `MINHAFATURA_CHAVE_INTERNA` em

@@ -2143,6 +2143,23 @@ async def _atender(evento: dict) -> None:
                        erro=f"Chegou ao bot só em {hora_brt(datetime.now(UTC).isoformat())} (o canal ficou parado) "
                             "e não foi respondida.")
             return
+        # O comprovante de pagamento da locação (minhaFatura, 15/12/2026): a foto/PDF do cliente, a resposta dele à pergunta
+        # de lá e o «já paguei». O minhaFatura decide e manda a frase pronta; aqui só se repassa. Só de quem não é da equipe.
+        do_mf = await mf.comprovante(db, evento, telefone, user, seguro)
+        if do_mf is not None:
+            botoes = [{"id": str(b["id"]), "titulo": str(b["titulo"])[:20]} for b in (do_mf.get("botoes") or [])][:3]
+            saiu = False
+            if botoes:
+                try:
+                    r = await whatsapp.enviar_conteudo(telefone=telefone, tipo="botoes", texto=do_mf["texto"], botoes=botoes)
+                    saiu = bool((r or {}).get("ok"))
+                except whatsapp.GatewayIndisponivel:
+                    log.warning("assistente: o gateway recusou os botões do comprovante; vai em texto", exc_info=True)
+            saiu = saiu or await _texto(telefone, do_mf["texto"])
+            _registrar(db, telefone, user, "respondeu" if saiu else "erro", resposta=do_mf["texto"], inicio=inicio, em=enviada,
+                       pergunta=pergunta or ("🔘 [botão]" if evento.get("botao") else "[comprovante]"),
+                       ferramentas=["minhafatura_comprovante"], erro=None if saiu else "A resposta não saiu pelo gateway.")
+            return
         if user is None:
             # Antes de recusar o número: ele pode ser de um cliente ou vendedor do minhaFatura, que não tem conta no GS
             # (13/12/2026). O "não" e a falha de lá ficam guardados por pouco tempo; sem resposta, segue como sempre.

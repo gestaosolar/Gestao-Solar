@@ -484,3 +484,65 @@ async def test_a_conta_do_gs_vem_antes_do_minhafatura(db, porta, enviados, monke
     _turno(db, monkeypatch, None)
     await assistente.atender({"telefone": DE_FORA, "tipo": "text", "texto": "oi", "wamid": "w1", "id": 1})
     assert quem.call_count == 0 and [e["texto"] for e in enviados] == [assistente.NAO_LIBERADO]
+
+
+# --------------------------------------------------------------------------- o comprovante de pagamento (15/12/2026)
+
+
+async def test_o_comprovante_do_cliente_vai_ao_minhafatura_e_a_frase_de_la_volta(db, porta, enviados, monkeypatch):
+    """A foto de quem não é da equipe vai à porta de lá; a frase e os botões voltam como vieram, sem passar pela IA."""
+    async def _llm(*a, **k):
+        raise AssertionError("o comprovante não vai à IA do bot")
+
+    async def baixar(mensagem_id):
+        return b"\xff\xd8\xff foto", "image/jpeg"
+
+    _turno(db, monkeypatch, _llm)
+    monkeypatch.setattr(assistente.whatsapp, "baixar_midia", baixar)
+    mf._ARQUIVOS.clear()
+    comp = porta.post(f"{BOT}/comprovante").respond(200, json={
+        "atende": True, "texto": "O valor que você pagou foi R$ 1.010,00?", "espera": True,
+        "botoes": [{"id": "mf:sim", "titulo": "Sim"}, {"id": "mf:nao", "titulo": "Não"}]})
+    resp = porta.post(f"{BOT}/resposta").respond(200, json={"atende": True, "texto": "Obrigado. Alguém da nossa equipe vai entrar em contato."})
+    await assistente.atender({"telefone": DE_FORA, "tipo": "image", "texto": "", "wamid": "w1", "id": 11, "midia": {"mime": "image/jpeg"}})
+    import json as _json
+    mandado = _json.loads(comp.calls.last.request.content)
+    assert mandado["telefone"] == DE_FORA and mandado["arquivo_b64"] and "gs" not in mandado
+    assert enviados[-1]["tipo"] == "botoes" and enviados[-1]["texto"] == "O valor que você pagou foi R$ 1.010,00?"
+    assert [b["id"] for b in enviados[-1]["botoes"]] == ["mf:sim", "mf:nao"]
+    await assistente.atender({"telefone": DE_FORA, "tipo": "interactive", "texto": "Sim", "botao": "mf:sim", "wamid": "w2", "id": 12})
+    assert _json.loads(resp.calls.last.request.content)["botao"] == "mf:sim"
+    assert enviados[-1]["texto"] == "Obrigado. Alguém da nossa equipe vai entrar em contato."
+    linhas = db.query(RegistroBot).order_by(RegistroBot.id).all()
+    assert [(x.resultado, x.ferramentas) for x in linhas] == [("respondeu", "minhafatura_comprovante")] * 2
+    assert linhas[0].pergunta == "[comprovante]"
+
+
+async def test_o_que_nao_e_comprovante_segue_o_fluxo_de_sempre(db, porta, enviados, monkeypatch):
+    """`atende: false` (ou o minhaFatura fora do ar): o texto de quem é de fora vai à IA como antes e a foto recebe o
+    aviso de sempre. E a foto de quem é da EQUIPE nem chega à porta de lá."""
+    porta.post(f"{BOT}/quem").respond(200, json={"conhecido": True, "perfil": "cliente", "nome": "Maria", "empresa": "Locadora Sol"})
+    resp = porta.post(f"{BOT}/resposta").respond(200, json={"atende": False})
+    comp = porta.post(f"{BOT}/comprovante").respond(500)
+
+    async def _llm(msgs, ferramentas=None, **k):
+        return {"content": "A fatura vence dia 20."}
+
+    async def baixar(mensagem_id):
+        return b"\xff\xd8\xff foto", "image/jpeg"
+
+    _turno(db, monkeypatch, _llm)
+    monkeypatch.setattr(assistente.whatsapp, "baixar_midia", baixar)
+    mf._ARQUIVOS.clear()
+    await assistente.atender({"telefone": DE_FORA, "tipo": "text", "texto": "quando vence?", "wamid": "w1", "id": 1})
+    assert resp.call_count == 1 and enviados[-1]["texto"].startswith("A fatura vence dia 20.")
+    await assistente.atender({"telefone": DE_FORA, "tipo": "image", "texto": "", "wamid": "w2", "id": 2, "midia": {"mime": "image/jpeg"}})
+    assert comp.call_count == 1 and enviados[-1]["texto"] == mf.SO_TEXTO
+    # no máximo 6 arquivos por hora por número vão à leitura de lá
+    for i in range(10):
+        await mf.comprovante(db, {"tipo": "image", "id": 100 + i}, DE_FORA, None, "")
+    assert comp.call_count == mf.COMPROVANTES_POR_HORA
+    # da equipe: nada vai à porta do comprovante
+    from app.models.user import Perfil
+    equipe = type("U", (), {"perfil": Perfil.GESTOR_EMPRESA})()
+    assert await mf.comprovante(db, {"tipo": "image", "id": 5}, "+5511911112222", equipe, "") is None and comp.call_count == mf.COMPROVANTES_POR_HORA

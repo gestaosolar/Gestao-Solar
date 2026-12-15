@@ -48,3 +48,19 @@ async def consulta(pessoa: dict[str, Any], nome: str, args: dict[str, Any]) -> A
     """Uma consulta do catálogo, como ESTA pessoa. 403: o minhaFatura não a conhece ou o perfil dela não vê aquilo;
     404: consulta desconhecida; 422: argumento ruim."""
     return await _req("POST", "/api/interno/bot/consulta", {"quem": pessoa, "consulta": nome, "args": args})
+
+
+#: a leitura do comprovante passa pela IA de lá (uns 5 s; teto de 75 s): o turno espera, com o "digitando…" ligado
+ESPERA_COMPROVANTE_S = 90.0
+
+
+async def comprovante(corpo: dict[str, Any]) -> dict[str, Any]:
+    """O cliente mandou foto ou PDF: `{telefone, gs?, arquivo_b64}` → `{atende, texto, botoes?, espera?}`. `atende: false`
+    = não é comprovante de fatura de lá (o bot segue o fluxo dele)."""
+    return await _req("POST", "/api/interno/bot/comprovante", corpo, ESPERA_COMPROVANTE_S)
+
+
+async def resposta(corpo: dict[str, Any]) -> dict[str, Any]:
+    """Texto ou botão de quem pode ter uma pergunta de lá em aberto (qual conta? o valor é esse?) ou diz «já paguei»:
+    `{telefone, gs?, texto?, botao?}` → o mesmo formato. Rápido: roda antes de a IA ser chamada."""
+    return await _req("POST", "/api/interno/bot/resposta", corpo, ESPERA_QUEM_S)

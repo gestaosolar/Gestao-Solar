@@ -123,6 +123,59 @@ async def enviar(b: _Envio, db: Session = Depends(get_db)) -> _Saida:
     return _Saida(enviado=True)
 
 
+# ---------- aviso da operação à equipe do minhaFatura (15/12/2026) ----------
+class _Aviso(BaseModel):
+    pessoa: str = Field(min_length=1, max_length=120)      # o apelido do GS do gerente
+    titulo: str = Field(min_length=1, max_length=80)
+    texto: str = Field(min_length=1, max_length=500)
+    link: _Link | None = None
+
+
+class _AvisoSaida(BaseModel):
+    push: int                # em quantos aparelhos do aplicativo o push saiu
+    whatsapp: bool           # se a mensagem saiu pelo WhatsApp (só dentro da janela de 24 h)
+    motivo: str | None = None
+
+
+@router.post("/avisar", response_model=_AvisoSaida, dependencies=[Depends(_porta)])
+async def avisar(b: _Aviso, db: Session = Depends(get_db)) -> _AvisoSaida:
+    """«Comprovante para conferir», «conta da concessionária vencida»: o minhaFatura avisa o gerente pelo push do
+    aplicativo do Gestão Solar (sempre que há aparelho) E pelo WhatsApp (quando ele está na janela). Diz o que saiu."""
+    from app.models.permissao import Dispositivo
+    from app.services import push
+
+    link = _do_minhafatura(b.link.url) if b.link else None
+    user = db.scalar(select(User).where(User.apelido == b.pessoa.strip().lower()))
+    if user is None or not user.ativo or not user.entra_no_minhafatura:
+        return _AvisoSaida(push=0, whatsapp=False, motivo=SEM_CONTA)
+    tokens = list(db.scalars(select(Dispositivo.token).where(Dispositivo.user_id == user.id)))
+    telefone, na_janela = user.telefone, bool(user.telefone) and automacoes.na_janela(db, user)
+    db.commit()
+    agora = datetime.now(UTC)
+    saiu_push = 0
+    if tokens:
+        try:
+            r = await push.enviar(tokens, b.titulo.strip(), b.texto.strip(), {"tipo": "minhafatura", "url": link}, evento_em=agora)
+            saiu_push = r.enviados
+            if r.invalidos:
+                from sqlalchemy import delete
+                db.execute(delete(Dispositivo).where(Dispositivo.token.in_(r.invalidos)))
+                db.commit()
+        except Exception:                                   # noqa: BLE001 — o push fora não impede o WhatsApp
+            log.warning("minhafatura: o push do aviso a %s falhou", user.apelido, exc_info=True)
+    saiu_zap = False
+    if na_janela:
+        try:
+            r = await whatsapp.enviar_conteudo(telefone=telefone, tipo="text", origem="minhafatura", evento_em=agora,
+                                               texto=f"*{b.titulo.strip()}*\n{b.texto.strip()}" + (f"\n\n{b.link.titulo}: {link}" if link else ""))
+            saiu_zap = bool((r or {}).get("ok"))
+        except whatsapp.GatewayIndisponivel as exc:
+            log.warning("minhafatura: o gateway não mandou o aviso a %s: %s", user.apelido, exc)
+    motivo = None if (saiu_push or saiu_zap) else ("sem aparelho com o aplicativo do Gestão Solar e fora da janela de 24 h do WhatsApp"
+                                                    if not tokens else "o push não saiu e a pessoa está fora da janela de 24 h do WhatsApp")
+    return _AvisoSaida(push=saiu_push, whatsapp=saiu_zap, motivo=motivo)
+
+
 # ---------- o acesso criado pela ficha do minhaFatura (13/12/2026) ----------
 class _Acesso(BaseModel):
     nome: str = Field(min_length=2, max_length=120)
