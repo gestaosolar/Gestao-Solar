@@ -73,6 +73,11 @@ class _Envio(BaseModel):
 class _Saida(BaseModel):
     enviado: bool
     motivo: str | None = None
+    #: para o histórico de mensagens da fatura (15/12/2026): o número para onde foi (ou iria), como saiu e o id da
+    #: mensagem no gateway, com que o minhaFatura acompanha «entregue / lida / falhou» (`GET /mensagens`)
+    telefone: str | None = None
+    como: str | None = None
+    mensagem_id: int | None = None
 
 
 def _do_minhafatura(url: str) -> str:
@@ -129,9 +134,10 @@ async def enviar(b: _Envio, db: Session = Depends(get_db)) -> _Saida:
         except whatsapp.GatewayIndisponivel as exc:
             log.warning("minhafatura: o gateway não mandou o modelo a %s: %s", user.apelido, exc)
             return _Saida(enviado=False, motivo=f"O WhatsApp do Gestão Solar não mandou: {str(exc)[:200]}")
+        ext = dict(telefone=telefone, como=f"modelo {b.modelo.nome}", mensagem_id=(r or {}).get("id"))
         if not (r or {}).get("ok"):
             erro = str((r or {}).get("erro") or "sem resposta do gateway")[:200]
-            return _Saida(enviado=False, motivo=f"O WhatsApp recusou a mensagem: {erro}")
+            return _Saida(enviado=False, motivo=f"O WhatsApp recusou a mensagem: {erro}", **ext)
         # a Meta aceita o modelo e recusa DEPOIS (15/12/2026: 131042, forma de pagamento, chegou 1 s depois do "enviada"):
         # espera a recusa uns segundos antes de dizer que saiu
         for _ in range(4 if r.get("id") else 0):
@@ -142,10 +148,10 @@ async def enviar(b: _Envio, db: Session = Depends(get_db)) -> _Saida:
                 break
             if (m or {}).get("status") == "falhou":
                 erro = f"({m.get('erro_codigo')}) {m.get('erro_detalhe') or ''}"[:200]
-                return _Saida(enviado=False, motivo=f"O WhatsApp recusou a mensagem: {erro}")
+                return _Saida(enviado=False, motivo=f"O WhatsApp recusou a mensagem: {erro}", **ext)
             if (m or {}).get("status") in ("entregue", "lida"):
                 break
-        return _Saida(enviado=True)
+        return _Saida(enviado=True, **ext)
     texto = b.texto.strip() + (f"\n\n{b.link.titulo}: {link}" if link else "")
     pdf = None
     if doc:
@@ -162,10 +168,36 @@ async def enviar(b: _Envio, db: Session = Depends(get_db)) -> _Saida:
     except whatsapp.GatewayIndisponivel as exc:
         log.warning("minhafatura: o gateway não mandou a fatura de %s: %s", user.apelido, exc)
         return _Saida(enviado=False, motivo=f"O WhatsApp do Gestão Solar não mandou: {str(exc)[:200]}")
+    ext = dict(telefone=telefone, como="PDF com a mensagem" if pdf else "mensagem de texto", mensagem_id=(r or {}).get("id"))
     if not (r or {}).get("ok"):
         erro = str((r or {}).get("erro") or "sem resposta do gateway")[:200]
-        return _Saida(enviado=False, motivo=f"O WhatsApp recusou a mensagem: {erro}")
-    return _Saida(enviado=True)
+        return _Saida(enviado=False, motivo=f"O WhatsApp recusou a mensagem: {erro}", **ext)
+    return _Saida(enviado=True, **ext)
+
+
+class _Estado(BaseModel):
+    id: int
+    status: str                      # enviada · entregue · lida · falhou (o que o WhatsApp devolveu por último)
+    status_em: datetime | None = None
+    erro: str | None = None
+    wamid: str | None = None         # o identificador da mensagem no WhatsApp (a prova de que a Meta a aceitou)
+
+
+@router.get("/mensagens", response_model=list[_Estado], dependencies=[Depends(_porta)])
+async def estado_das_mensagens(ids: str) -> list[_Estado]:
+    """O estado de agora das mensagens que o minhaFatura mandou por aqui (só as de origem dele). A que o gateway não
+    devolve fica de fora: quem pergunta mostra o último estado que conhecia, nunca um inventado."""
+    saida = []
+    for i in [int(x) for x in ids.split(",") if x.strip().isdigit()][:50]:
+        try:
+            m = await whatsapp._req("GET", f"/interno/mensagens/{i}")
+        except whatsapp.GatewayIndisponivel:
+            continue
+        if not m or m.get("direcao") != "saida":
+            continue
+        erro = f"({m.get('erro_codigo')}) {m.get('erro_detalhe') or ''}".strip()[:200] if m.get("status") == "falhou" else None
+        saida.append(_Estado(id=i, status=m.get("status") or "", status_em=m.get("status_em"), erro=erro, wamid=m.get("wamid")))
+    return saida
 
 
 # ---------- aviso da operação à equipe do minhaFatura (15/12/2026) ----------
@@ -227,6 +259,8 @@ class _Acesso(BaseModel):
     celular: str = Field(min_length=8, max_length=30)
     #: o apelido do GS de quem cadastrou lá (o gerente): a conta nova nasce na empresa dele
     por: str = Field(min_length=1, max_length=120)
+    #: a ficha já tem conta: em vez de criar, o celular DESTA conta passa a ser o da ficha (só conta de cliente da empresa)
+    apelido: str | None = Field(None, max_length=120)
 
 
 class _AcessoSaida(BaseModel):
@@ -263,6 +297,18 @@ async def criar_acesso(b: _Acesso, db: Session = Depends(get_db)) -> _AcessoSaid
     if (por is None or not por.ativo or not por.entra_no_minhafatura or por.empresa_id is None
             or por.perfil != Perfil.GESTOR_EMPRESA):
         raise HTTPException(status.HTTP_403_FORBIDDEN, "Só o gerente da empresa, com o minhaFatura liberado, cria acesso.")
+    if b.apelido:
+        u = db.scalar(select(User).where(User.apelido == b.apelido.strip().lower(), User.ativo))
+        if u is None or u.empresa_id != por.empresa_id or u.perfil != Perfil.CLIENTE:
+            raise HTTPException(status.HTTP_409_CONFLICT, "A conta desta ficha não é de cliente desta empresa: o celular "
+                                "dela se troca no Gestão Solar.")
+        tel = cadastro.celular_livre(db, b.celular, u.id)      # 409 se o número já é de outra conta
+        if tel and u.telefone != tel:
+            antes, u.telefone = u.telefone, tel
+            db.commit()
+            acessos.registrar(db, None, acao="acesso", user=u, por=por, empresa_id=por.empresa_id,
+                              motivo=f"celular trocado pela ficha do minhaFatura (final {(antes or '')[-4:]} → {tel[-4:]})")
+        return _AcessoSaida(apelido=u.apelido, criada=False)
     try:
         tel = cadastro.celular_livre(db, b.celular, None)
     except HTTPException as exc:

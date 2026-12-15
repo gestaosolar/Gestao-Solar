@@ -94,7 +94,7 @@ def test_manda_o_texto_com_o_link_a_quem_escreveu_ao_bot_nas_ultimas_24_h(http, 
     _escreveu(db, u)
     r = http.post(URL, headers=H, json={"pessoa": " Cliente.UM ", "texto": "Sua fatura de novembro chegou.", "chave": "f-9",
                                         "link": {"url": "https://fatura.gestao.solar/f/abc", "titulo": "Ver a fatura"}})
-    assert r.status_code == 200 and r.json() == {"enviado": True, "motivo": None}
+    assert r.status_code == 200 and {"enviado": True, "motivo": None}.items() <= r.json().items()
     (p,) = mandados[1:]
     assert (p["telefone"], p["tipo"], p["origem"], p["idempotencia"]) == (u.telefone, "text", "minhafatura", "minhafatura:f-9")
     assert p["texto"] == "Sua fatura de novembro chegou.\n\nVer a fatura: https://fatura.gestao.solar/f/abc"
@@ -138,12 +138,12 @@ def test_endereco_de_fora_do_minhafatura_e_recusado(http, db, mandados):
 def test_o_que_nao_sai_volta_como_nao_enviado_com_o_motivo(http, db, mandados):
     corpo = lambda u: {"pessoa": u if isinstance(u, str) else u.apelido, "texto": "Sua fatura."}   # noqa: E731
     nao = lambda u: http.post(URL, headers=H, json=corpo(u)).json()                                 # noqa: E731
-    assert nao("ninguem") == {"enviado": False, "motivo": mf.SEM_CONTA}
+    assert {"enviado": False, "motivo": mf.SEM_CONTA}.items() <= nao("ninguem").items()
     assert nao(_cliente(db, "sem.liberar", minhafatura_liberado=False))["motivo"] == mf.SEM_CONTA
     assert nao(_cliente(db, "desligado", ativo=False))["motivo"] == mf.SEM_CONTA
     assert "celular" in nao(_cliente(db, "sem.celular", telefone=None))["motivo"]
     u = _cliente(db, "calado")
-    assert nao(u) == {"enviado": False, "motivo": mf.FORA_DA_JANELA}           # nunca escreveu ao bot
+    assert {"enviado": False, "motivo": mf.FORA_DA_JANELA}.items() <= nao(u).items()           # nunca escreveu ao bot
     _escreveu(db, u, ha=timedelta(hours=25))
     assert nao(u)["motivo"] == mf.FORA_DA_JANELA                               # escreveu, mas há mais de 24 h
     _escreveu(db, u, ha=timedelta(minutes=5), resultado="automacao")
@@ -300,7 +300,7 @@ def test_fora_da_janela_sai_o_modelo_aprovado_na_meta(http, db, mandados, monkey
     link = "https://fatura.gestao.solar/f/abc"
     corpo = {"pessoa": u.apelido, "texto": "Sua fatura.",
              "modelo": {"nome": "gs_fatura_do_mes", "parametros": ["Padaria\n Central", "dezembro", "R$ 1.250,00", "15/12", link]}}
-    assert http.post(URL, headers=H, json=corpo).json() == {"enviado": True, "motivo": None}
+    assert {"enviado": True, "motivo": None}.items() <= http.post(URL, headers=H, json=corpo).json().items()
     assert len(mandados) == 1 and modelos[0]["template"] == "gs_fatura_do_mes" and modelos[0]["telefone"] == u.telefone
     assert modelos[0]["parametros"] == ["Padaria Central", "dezembro", "R$ 1.250,00", "15/12", link]
     assert modelos[0]["evento_em"] and modelos[0]["origem"] == "minhafatura"
@@ -330,3 +330,31 @@ def test_fora_da_janela_sai_o_modelo_aprovado_na_meta(http, db, mandados, monkey
     mandados[0].update(id=77)
     r = http.post(URL, headers=H, json=corpo).json()
     assert r["enviado"] is False and "131042" in r["motivo"]
+
+
+def test_acesso_com_a_conta_da_ficha_troca_o_celular_dela_e_so_de_cliente_da_empresa(http, db, monkeypatch):
+    monkeypatch.setattr(get_settings(), "minhafatura_senha_provisoria", "provisoria-1#")
+    g = _gerente(db)
+    u = _cliente(db, "loja.um", telefone="+5511988880001")
+    u.empresa_id = g.empresa_id
+    db.commit()
+    corpo = {"nome": "Loja Um", "celular": "(17) 99111-0002", "por": "gerente.um", "apelido": "loja.um"}
+    assert http.post(ACESSO, json=corpo, headers=H).json() == {"apelido": "loja.um", "criada": False}
+    db.refresh(u)
+    assert u.telefone == "+5517991110002"
+    # o celular de outra conta e a conta que não é de cliente: 409, nada muda
+    assert http.post(ACESSO, json={**corpo, "celular": g.telefone}, headers=H).status_code == 409
+    assert http.post(ACESSO, json={**corpo, "apelido": "gerente.um"}, headers=H).status_code == 409
+
+
+def test_o_envio_devolve_o_numero_e_o_id_e_as_mensagens_dizem_o_estado(http, db, mandados, monkeypatch):
+    u = _cliente(db, "rastreado")
+    _escreveu(db, u)
+    r = http.post(URL, headers=H, json={"pessoa": u.apelido, "texto": "Sua fatura."}).json()
+    assert r["enviado"] is True and r["telefone"] == u.telefone and r["como"] == "mensagem de texto"
+
+    async def _req(metodo, caminho, **kw):
+        return {"direcao": "saida", "status": "lida", "status_em": "2026-12-15T16:36:00+00:00", "wamid": "wamid.X", "tipo": "text"}
+    monkeypatch.setattr(whatsapp, "_req", _req)
+    assert http.get("/api/v1/interno/minhafatura/mensagens?ids=7,x", headers=H).json() == [
+        {"id": 7, "status": "lida", "status_em": "2026-12-15T16:36:00Z", "erro": None, "wamid": "wamid.X"}]
