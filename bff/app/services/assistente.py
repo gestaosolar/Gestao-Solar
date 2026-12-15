@@ -1353,7 +1353,7 @@ def linha_da_fonte(ctx: ger.Contexto, texto: str) -> str:
 async def _executar(ctx: ger.Contexto, chamada: dict) -> dict:
     nome = chamada["function"]["name"]
     ctx.ferramentas.append(nome)
-    if nome not in permitidas(ctx.user):
+    if nome not in permitidas(ctx.user) or (ctx.so_ler is not None and nome not in ctx.so_ler):
         return {"erro": "Essa parte não está liberada para você. O gerente da sua O&M pode liberar."}
     try:
         args = json.loads(chamada["function"].get("arguments") or "{}")
@@ -1404,7 +1404,8 @@ async def responder(ctx: ger.Contexto, historico: list[dict], aviso: str = "") -
         await mf.preparar()                               # o catálogo das consultas de lá (10 min) entra no prompt
     msgs: list[dict] = [{"role": "system", "content": _sistema(ctx) + aviso}, *historico]
     ferramentas = [FERRAMENTAS[n][1] for n in permitidas(ctx.user)
-                   if not (getattr(ctx, "automacao", False) and n in auto_bot.SO_NA_CONVERSA)]   # a automação só lê
+                   if not (getattr(ctx, "automacao", False) and n in auto_bot.SO_NA_CONVERSA)   # a automação só lê
+                   and (ctx.so_ler is None or n in ctx.so_ler)]                                 # o app GS meuWatt só lê
     cobrou = vazia = False
     rodada, limite = 0, MAX_RODADAS
     while rodada < limite:

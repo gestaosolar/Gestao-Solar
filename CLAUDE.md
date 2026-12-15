@@ -547,6 +547,14 @@ conector do meuguarda também, nesse do GS") não tem conector próprio: as LEIT
 (estado e alarmes abertos, eventos de um período, a foto de agora como imagem), com o acesso ao meuGuarda; o link ao
 vivo fica de fora (abre a câmera sem login).
 
+### A IA do app GS meuWatt (14/12/2026)
+
+`POST /api/v1/app/meuwatt/perguntar` (`bff/app/api/v1/app_meuwatt.py`): o celular só guarda a sessão do meuWatt, então
+ela é o `Bearer`; o GS pergunta ao `/auth/me` do meuWatt quem é e acha a conta daqui pelo vínculo `meuwatt`
+(`usuario_remoto_id`; nenhuma ou duas contas = 403). Daí é o bot, com o token PRÓPRIO da pessoa e SÓ as ferramentas de
+`LEITURA` (`Contexto.so_ler`, conferido na lista que vai à IA e em `_executar`): ferramenta nova fica fora do app até
+entrar nessa lista. 30 perguntas por hora por pessoa; cada uma vira linha `app` no Log do bot.
+
 ### Zelador autônomo: foto da roçagem sem conversa (07/12/2026)
 
 O dono: "quando eles mandarem foto roçando a usina, que o bot NÃO negue, não faça perguntas, só fala: Foto salva …

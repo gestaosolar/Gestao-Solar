@@ -83,6 +83,9 @@ class Contexto:
     fluxo: list | None = None
     #: a IA roda numa AUTOMAÇÃO (`services/automacoes`), não numa conversa: só lê; `helper.propor` recusa toda ação
     automacao: bool = False
+    #: as ÚNICAS ferramentas desta conversa (`api/v1/app_meuwatt.LEITURA`: a pergunta veio do app, que só lê); None = as
+    #: que a pessoa tem
+    so_ler: frozenset | None = None
     #: de onde veio cada consulta deste turno e de quando é o dado (`assistente._executar`): a linha "Fonte" ao pé
     #: da resposta, escrita pelo SISTEMA (o dono, 02/12/2026: "toda resposta do bot mostre a fonte da informação e o
     #: horário da coleta")
