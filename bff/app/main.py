@@ -60,6 +60,7 @@ from app.api.v1 import (
     pacotes,
     interno_meuguarda,
     interno_minhafatura,
+    interno_meuplano_whats,
     interno_whatsapp,
     painel,
     painel_clientes,
@@ -366,6 +367,7 @@ app.include_router(painel_acessos.router)
 app.include_router(interno_whatsapp.router)
 app.include_router(interno_meuguarda.router)
 app.include_router(interno_minhafatura.router)
+app.include_router(interno_meuplano_whats.router)
 app.include_router(empresa.router)
 app.include_router(empresa_automacoes.router)
 app.include_router(empresa_central.router)
