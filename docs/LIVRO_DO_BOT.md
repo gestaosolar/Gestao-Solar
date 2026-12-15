@@ -153,3 +153,20 @@ O cliente soube pela plataforma do inversor.
 **Regra:** `diagnostico._desmentido` (`rele_vale`), `diagnostico._da_matriz`, `Achado.confirmado_em`/`evento_em`, e o
 `detector_ate` de `paradas.ler_do_detector`.
 **Teste:** `bff/tests/test_nunca_dado_velho.py` (`test_licao_4_*`).
+
+## Lição 5 · Relé da MT em 0 V é falta de MT, não o disjuntor de BT (15/12/2026)
+
+> "Olha que bot burro sobre Ibitinga, ele fala tensão 0 V na MT e me manda os na BT." (Renan)
+
+**O caso.** Ibitinga, 15/12 16:35: o TR-01 inteiro parou, e o RL-01 comunicava e lia 0 V nas três fases (de manhã,
+~8.200 V). Sem trip no histórico, o diagnóstico caiu na causa "falta de tensão no AC do inversor (disjuntor de BT
+aberto)", e o bot ofereceu uma OS para o disjuntor de BT. O relé de proteção mede do lado da rede (MT): sem tensão ali,
+falta MT antes do skid, e o disjuntor de BT nem entra na conta.
+
+**O que o sistema faz.** Com o relé de proteção do skid comunicando e as três fases frescas abaixo de 100 V, a parada
+sem trip é "falta tensão na MT, antes do skid" (concessionária, disjuntor geral ou seccionadora de MT, fusível de MT),
+com o que fazer do item `SEM_TENSAO_MT` da matriz. Relé mudo não prova nada (segue a lição 1). A ferramenta `reles` diz
+à IA que o relé mede a MT.
+
+**Regra:** `diagnostico._sem_tensao`, `diagnostico._sem_trip` (`sem_mt`), `matriz.MATRIZ["SEM_TENSAO_MT"]`.
+**Teste:** `bff/tests/test_diagnostico.py` (`test_livro_1_dois_dj_bt_nao_desligam_juntos`, o caso `f`).

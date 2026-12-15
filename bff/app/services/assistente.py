@@ -1295,7 +1295,7 @@ FONTE_DO_MODULO = {"assistente_geracao": "meuWatt", "assistente_series": "meuWat
                    "assistente_minhafatura": "minhaFatura"}
 FONTE_DA_FERRAMENTA = {"gemeo": "gêmeo digital do meuWatt", "gemeo_dia": "gêmeo digital do meuWatt",
                        "gemeo_regua": "gêmeo digital do meuWatt", "gemeo_config": "gêmeo digital do meuWatt",
-                       "formulario_de_cadastro": None, "procurar_consulta": None}
+                       "formulario_de_cadastro": None, "procurar_consulta": None, "avisar_cliente": None}
 #: o serviço do conector (o prefixo de `consultar`) → o sistema
 FONTE_DO_SERVICO = {"monitoramento": "meuWatt", "manutencao": "meuPlano", "meuguarda": "meuGuarda",
                     "termovision": "TermoVision", "gs": "Gestão Solar"}
@@ -1326,6 +1326,14 @@ def _fonte(nome: str, args: dict, res: Any) -> dict | None:
         coleta = coleta.replace(tzinfo=UTC)
     ao_vivo = nome == "usina_helper" and not str(args.get("rota") or "").startswith(_HELPER_SEM_EQUIPAMENTO)
     return {"fonte": fonte, "coleta": coleta, "em": datetime.now(UTC), "ao_vivo": ao_vivo}
+
+
+#: A linha de fonte que a IA escreve imitando as respostas de antes (15/12/2026: saíam duas "Fonte"). Só o sistema a põe.
+_FONTE_DA_IA = re.compile(r"\n*^[_*]*Fonte:[^\n]*$", re.M | re.I)
+
+
+def sem_fonte_da_ia(texto: str) -> str:
+    return _FONTE_DA_IA.sub("", texto or "").rstrip()
 
 
 def linha_da_fonte(ctx: ger.Contexto, texto: str) -> str:
@@ -2040,7 +2048,7 @@ async def _atender_de_fora(db: Session, pessoa: mf.DeFora, evento: dict, texto: 
     if not get_settings().deepseek_api_key:
         resposta = "O bot está desligado neste ambiente (falta a chave da IA)."
     else:
-        resposta = await responder(ctx, [*_para_fora(historico[:-1], revelados), historico[-1]])
+        resposta = sem_fonte_da_ia(await responder(ctx, [*_para_fora(historico[:-1], revelados), historico[-1]]))
         if fonte := linha_da_fonte(ctx, resposta):         # de onde veio e de quando é: texto do sistema
             resposta += "\n\n" + fonte
     if ctx.rodape:                                         # o link da fatura, o contato das dúvidas: texto do sistema
@@ -2479,6 +2487,7 @@ async def _atender(evento: dict) -> None:
                 livre = resposta = await responder(
                     ctx, [*_para_fora(historico[:-1], revelados), historico[-1]],
                     CANCELADA_PARA_A_IA.format(resumo=desarmada.resumo) if desarmada is not None else "")
+                livre = resposta = sem_fonte_da_ia(resposta)
                 if fonte := linha_da_fonte(ctx, resposta):   # de onde veio e de quando é: texto do sistema
                     resposta += "\n\n" + fonte
                 if juntavel and ctx.proposta is not None and not ctx.enviados and _vem_mais(evento):

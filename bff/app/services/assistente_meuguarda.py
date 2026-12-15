@@ -477,12 +477,74 @@ async def classificar_eventos(ctx, a: dict) -> dict:
     return helper.propor(ctx, resumo, PRAZO_S, executar, detalhes, parte=PARTE, confirmacao="sim")
 
 
+FERRAMENTA_ENTRADA = {"type": "function", "function": {
+    "name": "entrada_na_usina",
+    "description": ("A pessoa AVISA que vai entrar (ou entrou) numa usina, ou que SAIU dela: fica no Controle de acesso do "
+                    "meuGuarda, a central de monitoramento é avisada e a regra de entrada da usina age (desliga ou "
+                    "religa os alarmes, se estiver ligada). Chame direto, sem pedir Sim. Responda com o `texto` que "
+                    "voltar, como veio."),
+    "parameters": {"type": "object", "properties": {
+        "acao": {"type": "string", "enum": ["entrou", "saiu"], "description": "entrou = vai entrar/entrou; saiu = saiu"},
+        "usina": {"type": "string", "description": "nome da usina (sem ela, a única que a pessoa vê)"},
+        "motivo": {"type": "string", "description": "o que a pessoa disse, nas palavras dela"},
+        "os": {"type": "string", "description": "a OS do meuPlano, só se a pessoa disse o número"}},
+        "required": ["acao"]}}}
+
+
+async def _os_aberta(ctx, gs_usina_id: int | None) -> str | None:
+    """A OS aberta da pessoa no meuPlano para esta usina (a tarefa de campo mais recente, já com OS). Sem dá, None:
+    a entrada segue sem a OS."""
+    from app.models.plant import PlantLink
+    from app.services.assistente_fotos import ABERTA
+    from app.services.vinculos import SemConexao, cliente_meuplano, obter
+    from app.models.integracao import Produto
+
+    link = gs_usina_id and ctx.db.get(PlantLink, gs_usina_id)
+    v = obter(ctx.db, ctx.user.id, Produto.MEUPLANO)
+    if not link or not link.mp_usina_id or v is None or not (v.usuario_remoto_id or "").isdigit():
+        return None
+    try:
+        mp = cliente_meuplano(ctx.db, ctx.user.id, so_proprio=True)
+        ctx.db.commit()
+        hoje = agora().astimezone(BRT).date().isoformat()
+        abertas = [t for t in await mp.tarefas_em_campo(int(v.usuario_remoto_id))
+                   if t.get("os_id") and t.get("plant_id") == link.mp_usina_id and t.get("status") in ABERTA
+                   and (t.get("scheduled_date") or "") <= hoje]
+    except (SemConexao, httpx.HTTPError):
+        return None
+    t = max(abertas, key=lambda t: (t.get("scheduled_date") or "", t["os_id"]), default=None)
+    return str(t["os_id"]) if t else None
+
+
+async def entrada_na_usina(ctx, a: dict) -> dict:
+    acao = a.get("acao")
+    if acao not in ("entrou", "saiu"):
+        return {"erro": "Não entendi se a pessoa vai entrar ou se saiu: pergunte."}
+    mg = cliente(ctx.user)
+    ctx.db.commit()
+    try:
+        usina, erro = _usina(await mg.usinas(), a.get("usina"))
+        if erro:
+            return erro
+        os_ = re.sub(r"\D", "", str(a.get("os") or ""))[:40] or None
+        if acao == "entrou" and os_ is None:
+            os_ = await _os_aberta(ctx, usina.get("gs_usina_id"))
+        r = await mg.entrada(acao, (a.get("motivo") or "").strip()[:200] or None, origem="bot",
+                             usina_id=int(usina["id"]), os=os_)
+    except httpx.HTTPError as e:
+        return {"erro": _recusa(e)}
+    return {"usina": usina["nome"], "texto": r.get("texto") or "Recebido.", **({"os": os_} if os_ else {})}
+
+
 #: Consultar vem com o ACESSO ao meuGuarda (`meuguarda_liberado`) e segue as permissões de lá; atuar é a caixa do GS
 #: (`bot_meuguarda`). Decisão do dono, 11/11/2026: "aqui no gestão, ele apenas libera atuação pelo WhatsApp".
 LEITURA = {
     "cameras": (cameras, FERRAMENTA_ESTADO),
     "ver_camera": (ver_camera, FERRAMENTA_VER),
     "foto_camera": (foto_camera, FERRAMENTA_FOTO),
+    # avisar entrada/saída vem com o ACESSO (o pedido do Renan, 15/12/2026: qualquer pessoa com o meuGuarda); quem
+    # decide se ela pode entrar é o meuGuarda (403 com a frase dele)
+    "entrada_na_usina": (entrada_na_usina, FERRAMENTA_ENTRADA),
 }
 ATUACAO = {
     "alarme_cameras": (alarme_cameras, FERRAMENTA_ALARME),

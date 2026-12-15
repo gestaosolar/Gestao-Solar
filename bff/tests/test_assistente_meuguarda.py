@@ -402,3 +402,68 @@ async def test_tirar_o_acesso_derruba_as_sessoes_no_meuguarda_na_hora(db, meugua
     await rotas.editar_conta_da_empresa(tecnico.id, rotas.ContaPatch(meuguarda_liberado=False), db, gerente)  # já fora
     await rotas.editar_conta_da_empresa(tecnico.id, rotas.ContaPatch(meuguarda_liberado=True), db, gerente)   # ligar não
     assert encerradas == ["tecnico.tira", "nunca.entrou"]
+
+
+async def test_entrada_na_usina_vai_ao_controle_de_acesso_com_a_os(db, meuguarda, monkeypatch):
+    """O Renan, 15/12/2026 (pelo terminal CFTV): avisar pelo WhatsApp que vai entrar numa usina fica no Controle de
+    acesso do meuGuarda e a central é avisada; com OS aberta no meuPlano para a usina, o número vai junto."""
+    from app.models.plant import PlantLink
+
+    chamadas = []
+
+    async def entrada(acao, motivo=None, resposta=None, ref=None, origem="bot", usina_gs_id=None, usina_id=None,
+                      os=None):
+        chamadas.append((acao, motivo, origem, usina_id, os))
+        return {"texto": "Anotado: entrada registrada. A central foi avisada.", "execucao_id": 7}
+
+    meuguarda.entrada = entrada
+    ctx = _ctx(db)
+    so_leitura = _conta(db, "so.ve", telefone="+5517997376666", meuguarda_liberado=True)
+    assert "entrada_na_usina" in assistente.permitidas(so_leitura)     # vem com o acesso, sem a atuação
+
+    r = await mg.entrada_na_usina(ctx, {"acao": "entrou", "usina": "pereiras", "motivo": "vou trocar o fusível"})
+    assert r["texto"].startswith("Anotado") and "os" not in r
+    assert chamadas[-1] == ("entrou", "vou trocar o fusível", "bot", 1, None)
+
+    db.add(PlantLink(id=2, nome="UFV Pereiras", mp_usina_id=50))
+    db.commit()
+
+    async def os_aberta(c, gs):
+        return "1638" if gs == 2 else None
+
+    monkeypatch.setattr(mg, "_os_aberta", os_aberta)
+    r = await mg.entrada_na_usina(ctx, {"acao": "entrou", "usina": "pereiras"})
+    assert r["os"] == "1638" and chamadas[-1][4] == "1638"
+    await mg.entrada_na_usina(ctx, {"acao": "entrou", "usina": "pereiras", "os": "OS 1700"})
+    assert chamadas[-1][4] == "1700"                       # a que a pessoa disse vence
+    await mg.entrada_na_usina(ctx, {"acao": "saiu", "usina": "pereiras"})
+    assert chamadas[-1][0] == "saiu" and chamadas[-1][4] is None
+
+    async def recusa(*a, **k):
+        raise _recusa(403, "Você não está autorizado nesta usina")
+
+    meuguarda.entrada = recusa
+    r = await mg.entrada_na_usina(ctx, {"acao": "entrou", "usina": "pereiras"})
+    assert "não está autorizado" in r["erro"]
+
+
+async def test_a_os_aberta_e_a_da_usina_e_da_pessoa(db, monkeypatch):
+    from app.models.plant import PlantLink
+    from app.services import vinculos
+
+    ctx = _ctx(db)
+    db.add(PlantLink(id=2, nome="UFV Pereiras", mp_usina_id=50))
+    db.add(VinculoProduto(gs_user_id=ctx.user.id, produto="meuplano", usuario_remoto_id="92", token_cifrado="x"))
+    db.commit()
+
+    class MP:
+        async def tarefas_em_campo(self, campo_id):
+            assert campo_id == 92
+            return [{"os_id": 1, "plant_id": 50, "status": "APROVADA", "scheduled_date": "2026-12-01"},
+                    {"os_id": 2, "plant_id": 51, "status": "PROGRAMADA", "scheduled_date": "2026-12-01"},
+                    {"os_id": 3, "plant_id": 50, "status": "PROGRAMADA", "scheduled_date": "2099-01-01"},
+                    {"os_id": 4, "plant_id": 50, "status": "EM_ANDAMENTO", "scheduled_date": "2026-12-02"}]
+
+    monkeypatch.setattr(vinculos, "cliente_meuplano", lambda db, uid, so_proprio=False: MP())
+    assert await mg._os_aberta(ctx, 2) == "4"              # aberta, desta usina, de hoje para trás
+    assert await mg._os_aberta(ctx, 3) is None             # usina sem link no GS

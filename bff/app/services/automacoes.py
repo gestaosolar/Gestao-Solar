@@ -1105,7 +1105,8 @@ async def _rodar_ia(db: Session, regra: Automacao, dono: User, usinas: list[Plan
     nomes = ", ".join(u.nome for u in usinas)
     pedido = f"{(regra.acao or {}).get('prompt') or regra.nome}\n\nUsinas: {nomes}."
     ctx.pedido = pedido
-    texto = await assistente.responder(ctx, [{"role": "user", "content": pedido}], aviso=AVISO_AUTOMACAO)
+    texto = assistente.sem_fonte_da_ia(
+        await assistente.responder(ctx, [{"role": "user", "content": pedido}], aviso=AVISO_AUTOMACAO))
     fonte = assistente.linha_da_fonte(ctx, texto)     # de onde veio e de quando é, como na conversa
     return f"🤖 {regra.nome}\n\n{assistente.para_whatsapp(texto)}" + (f"\n\n{fonte}" if fonte else "")
 

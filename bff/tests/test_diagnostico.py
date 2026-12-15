@@ -398,6 +398,20 @@ async def test_livro_1_dois_dj_bt_nao_desligam_juntos():
     e, = await diagnostico.diagnosticar(_Matriz(parada, lendo), u, so_01, agora=agora)
     assert "sem trip no relé dele, que está lendo: falta de tensão no AC do inversor (disjuntor de BT aberto)" in e.causa
 
+    # Lição 5 (Ibitinga, 15/12/2026 16:35): o relé da MT comunica e lê 0 V nas três fases: falta MT, nunca o DJ BT.
+    zero = _lido("RL-01", "TR-01", 11, va=0.0, pot=0.0)
+    for x in zero["readings"]:
+        if x["key"] in ("voltage_b", "voltage_c"):
+            x["value"] = 0.0
+    f, = await diagnostico.diagnosticar(_Matriz(parada, [zero, lendo[1]]), u, so_01, agora=agora)
+    assert "falta tensão na MT, antes do skid (lição 5 do livro do bot)" in f.causa
+    assert "disjuntor de BT" not in f.texto() and "lê 0 V nas três fases" in f.texto()
+    assert matriz.MATRIZ["SEM_TENSAO_MT"].fazer[0] in f.fazer
+    mudo = {**zero, "readings": [{**x, "status": "no_comm"} if x["key"] == "comm" else x for x in zero["readings"]]}
+    g2, = [x for x in await diagnostico.diagnosticar(_Matriz(parada, [mudo]), u, so_01, agora=agora)
+           if x.codigo == "NAO_LIGOU"]
+    assert "MT" not in g2.causa                           # relé mudo: o 0 V não prova nada
+
     # O histórico de trips que não veio também não é "sem trip"; nem o skid sem relé no meuWatt.
     class SemHistorico(_Matriz):
         async def eventos_de_trip(self, slug, rele, n):

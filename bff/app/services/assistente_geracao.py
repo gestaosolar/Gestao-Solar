@@ -584,8 +584,9 @@ async def reles(ctx: Contexto, a: dict) -> dict:
             "noite": agora.get("plant_sleeping"),         # corrente 0 à noite é normal, não é skid parado
             "reles": saida,
             "nota": ("comunica=false: o meuWatt não lê o relé há 15 min ou mais, o estado dele é DESCONHECIDO (não diga "
-                     "que está ligado, desligado ou sem trip); comunica=null: não conferido. As três fases perto de zero "
-                     "= sem tensão; UMA fase zerada com as outras normais = a MEDIÇÃO (veja leituras_que_pedem_atencao, "
+                     "que está ligado, desligado ou sem trip); comunica=null: não conferido. O relé de proteção mede a "
+                     "MÉDIA TENSÃO (MT, lado da rede): as três fases perto de zero = falta tensão na MT, antes do skid "
+                     "(concessionária, disjuntor geral ou seccionadora de MT), NUNCA o disjuntor de BT; UMA fase zerada com as outras normais = a MEDIÇÃO (veja leituras_que_pedem_atencao, "
                      "e ja_sei = a equipe já sabe: diga que é conhecido). `lido_em` = a hora da última leitura "
                      "daquele relé: diga junto dos valores dele; valor nulo com `lido_em` antigo = sem leitura de "
                      "agora (diga desde quando). Trip: diga a hora dele ('quando'). 'disparou' e depois 'limpou' = "

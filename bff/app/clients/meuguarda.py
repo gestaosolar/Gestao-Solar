@@ -48,12 +48,14 @@ class MeuGuarda:
         return (await self._req("GET", "/api/papeis")).json()
 
     async def entrada(self, acao: str, motivo: str | None = None, resposta: str | None = None, ref: str | None = None,
-                      origem: str = "bot", usina_gs_id: int | None = None) -> dict[str, Any]:
+                      origem: str = "bot", usina_gs_id: int | None = None, usina_id: int | None = None,
+                      os: str | None = None) -> dict[str, Any]:
         """A regra "Entrada na usina" da central de automação de lá (08/12/2026; contrato `/root/DEVV/CFTV/docs/contrato-
         automacao.md`): `entrou` desliga os alarmes da usina da pessoa, `saiu` ativa, `resposta` (sim|nao) responde o "ainda
         está na usina?". Sem usina: a única que a pessoa vê lá (o zelador). `{texto, execucao_id, nova}`."""
         return (await self._req("POST", "/api/automacao/entrada", {"acao": acao, "origem": origem, "motivo": motivo,
-                                                                    "resposta": resposta, "ref": ref, "usina_gs_id": usina_gs_id})).json()
+                                                                    "resposta": resposta, "ref": ref, "usina_gs_id": usina_gs_id,
+                                                                    "usina_id": usina_id, "os": os})).json()
 
     async def alarmes(self) -> list[dict[str, Any]]:
         """Os ABERTOS, das usinas que a pessoa vê."""

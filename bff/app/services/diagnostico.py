@@ -260,6 +260,20 @@ def _kw(r: dict, agora: datetime) -> float | None:
     return sum(fases) if all(v is not None for v in fases) else None
 
 
+#: Abaixo disto nas três fases, o relé de proteção (lado da MT, ~8–14 kV) lê "sem tensão".
+SEM_TENSAO_V = 100
+
+
+def _sem_tensao(r: dict) -> bool:
+    """O relé comunica e lê agora as três fases abaixo de `SEM_TENSAO_V`: falta tensão na MT, antes do skid (lição 5).
+    O valor só vem do meuWatt quando o snapshot é fresco; sem as três, não se sabe (falso)."""
+    lido = {x.get("key"): x for x in r.get("readings") or []}
+    if (lido.get("comm") or {}).get("status") != "ok":
+        return False
+    v = [(lido.get(f"voltage_{f}") or {}).get("value") for f in "abc"]
+    return all(isinstance(x, (int, float)) and abs(x) < SEM_TENSAO_V for x in v)
+
+
 def _unidade(p: dict) -> tuple | None:
     """A parada que a matriz julga: o grupo do detector ou a linha solta. `None` = sem como perguntar."""
     if p.get("plant_id") is None:
@@ -379,7 +393,7 @@ def _juntos(sem_trip: list[tuple[str, list[dict]]]) -> list[list[tuple[str, list
 
 
 def _sem_trip(usina: str, juntos: list[tuple[str, list[dict]]], cegos: dict[str, list[str]],
-              vereditos: dict[tuple, dict | None]) -> Achado:
+              vereditos: dict[tuple, dict | None], sem_mt: set[str] = frozenset()) -> Achado:
     """A regra 2 pelo livro do bot (lição 1): o que parou sem trip à vista, num skid ou em vários juntos."""
     item, mudo = matriz.MATRIZ["NAO_LIGOU"], matriz.MATRIZ["RELE_SEM_COMUNICACAO"]
     ps = [p for _, rs in juntos for p in rs]
@@ -401,7 +415,15 @@ def _sem_trip(usina: str, juntos: list[tuple[str, list[dict]]], cegos: dict[str,
     provas += [f"{c[0].upper()}{c[1:]}: o trip não aparece." for s in skids for c in cegos.get(s, [])]
     cego, livro = any(s in cegos for s in skids), "lição 1 do livro do bot"
     alarmes, minusc = "Conferir os alarmes dos inversores e o teste de comunicação.", lambda t: t[:1].lower() + t[1:]
-    if len(inteiros) >= 2:
+    sem_tensao = [s for s in skids if s in sem_mt]
+    if sem_tensao and not parciais:                        # o relé da MT lê 0 V: não é o DJ BT (lição 5)
+        mt = matriz.MATRIZ["SEM_TENSAO_MT"]
+        provas += [f"{s}: o relé de proteção (lado da MT) comunica e lê 0 V nas três fases." for s in sem_tensao]
+        causa = (f"o relé de proteção lê 0 V nas três fases: falta tensão na MT, antes do skid "
+                 f"(lição 5 do livro do bot). Pode ser {minusc(mt.causas[0][:-1])}, {minusc(mt.causas[1][:-1])} "
+                 f"ou {minusc(mt.causas[2])}")
+        fazer = list(mt.fazer)
+    elif len(inteiros) >= 2:
         causa = (f"{len(inteiros)} skids inteiros pararam juntos, e dois DJ BT não desligam juntos ({livro}): "
                  + ("sem trip à vista e sem comunicação, o provável é trip que o relé mudo não mostra" if cego else
                     "a causa é comum aos skids (a rede ou a proteção geral), e os relés deles leem sem trip"))
@@ -667,7 +689,8 @@ async def diagnosticar(mw, usina: dict, paradas: list[dict], agora: datetime | N
         for s, _ in juntos:
             if s not in com_rele:
                 cegos.setdefault(s, ["o skid não tem relé de proteção no meuWatt"])
-        achados.append(_sem_trip(usina["nome"], juntos, cegos, vereditos))
+        achados.append(_sem_trip(usina["nome"], juntos, cegos, vereditos,
+                                 {r["transformer_name"] for r in protecao if r.get("transformer_name") and _sem_tensao(r)}))
 
     # ── regra 3, 4 e 5: o estado dos relés agora ────────────────────────────────────────────────────────────────
     ja = {s for a in achados for s in a.skids if a.resolvido_em is None}

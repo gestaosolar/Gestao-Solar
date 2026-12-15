@@ -212,6 +212,12 @@ def main() -> None:
         sys.exit("Passe uma ou mais frases, --banco ou --colher.")
     print(f"# modelo {a.get_settings().llm_model}", file=sys.stderr)
     whatsapp.enviar_conteudo = _nada_ao_whatsapp
+    # avisar entrada/saída não pede Sim: no teste não vai ao meuGuarda (seria um acesso no Controle e a central avisada)
+    from app.clients.meuguarda import MeuGuarda
+
+    async def _entrada_de_teste(self, acao, *a, **k):
+        return {"texto": f"[teste] {acao} não foi ao meuGuarda.", "execucao_id": None}
+    MeuGuarda.entrada = _entrada_de_teste
     if o.avaliar:
         _gravar_trilha()
     erros = 0
