@@ -307,7 +307,8 @@ async def enviar_conteudo(corpo: ConteudoIn, db: Session = Depends(get_db)) -> E
         if corpo.tipo == "text":
             if not (corpo.texto or "").strip():
                 raise ValueError("Texto vazio.")
-            conteudo = {"body": corpo.texto, "preview_url": False}
+            # a fatura do minhaFatura sai com a prévia do link (o cartão com a imagem); o resto segue sem prévia
+            conteudo = {"body": corpo.texto, "preview_url": corpo.origem == "minhafatura"}
         elif corpo.tipo == "botoes":
             if not (corpo.texto or "").strip() or not corpo.botoes:
                 raise ValueError("Botões pedem o texto e pelo menos um botão.")
