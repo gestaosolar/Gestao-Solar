@@ -9,6 +9,7 @@ Fora da janela de 24 h a Meta só aceita modelo aprovado: o minhaFatura manda ju
 aprovados em 14/12/2026) e, fora da janela, sai ele no lugar do texto. Sem `modelo`, só recebe quem está na janela.
 """
 
+import asyncio
 import logging
 from datetime import UTC, datetime
 from urllib.parse import urlsplit
@@ -131,6 +132,19 @@ async def enviar(b: _Envio, db: Session = Depends(get_db)) -> _Saida:
         if not (r or {}).get("ok"):
             erro = str((r or {}).get("erro") or "sem resposta do gateway")[:200]
             return _Saida(enviado=False, motivo=f"O WhatsApp recusou a mensagem: {erro}")
+        # a Meta aceita o modelo e recusa DEPOIS (15/12/2026: 131042, forma de pagamento, chegou 1 s depois do "enviada"):
+        # espera a recusa uns segundos antes de dizer que saiu
+        for _ in range(4 if r.get("id") else 0):
+            await asyncio.sleep(2)
+            try:
+                m = await whatsapp._req("GET", f"/interno/mensagens/{r['id']}")
+            except whatsapp.GatewayIndisponivel:
+                break
+            if (m or {}).get("status") == "falhou":
+                erro = f"({m.get('erro_codigo')}) {m.get('erro_detalhe') or ''}"[:200]
+                return _Saida(enviado=False, motivo=f"O WhatsApp recusou a mensagem: {erro}")
+            if (m or {}).get("status") in ("entregue", "lida"):
+                break
         return _Saida(enviado=True)
     texto = b.texto.strip() + (f"\n\n{b.link.titulo}: {link}" if link else "")
     pdf = None

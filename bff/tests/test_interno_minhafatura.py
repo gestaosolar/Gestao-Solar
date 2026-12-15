@@ -315,3 +315,18 @@ def test_fora_da_janela_sai_o_modelo_aprovado_na_meta(http, db, mandados, monkey
     _escreveu(db, u)                                                           # na janela vai o texto, não o modelo
     assert http.post(URL, headers=H, json=corpo).json()["enviado"] is True
     assert len(modelos) == 2 and mandados[-1]["tipo"] == "text"
+    # a Meta aceitou e recusou um segundo depois (forma de pagamento): a resposta espera e diz que não saiu
+    db.query(RegistroBot).delete()
+    db.commit()
+
+    async def _req(metodo, caminho, **kw):
+        assert caminho == "/interno/mensagens/77"
+        return {"status": "falhou", "erro_codigo": "131042", "erro_detalhe": "payment issue"}
+
+    async def sem_espera(_):
+        return None
+    monkeypatch.setattr(whatsapp, "_req", _req)
+    monkeypatch.setattr(mf.asyncio, "sleep", sem_espera)
+    mandados[0].update(id=77)
+    r = http.post(URL, headers=H, json=corpo).json()
+    assert r["enviado"] is False and "131042" in r["motivo"]
