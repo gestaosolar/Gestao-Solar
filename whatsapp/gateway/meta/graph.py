@@ -36,9 +36,13 @@ class Resposta:
 
 
 def _corpo_do_template(
-    telefone: str, template: str, idioma: str, parametros: list[str]
+    telefone: str, template: str, idioma: str, parametros: list[str], imagem: str | None = None, botao_url: str | None = None,
 ) -> dict[str, Any]:
     componentes = []
+    if imagem:      # o cabeçalho de imagem do modelo (o endereço público dela)
+        componentes.append({"type": "header", "parameters": [{"type": "image", "image": {"link": imagem}}]})
+    if botao_url:   # o fim do endereço do botão de link do modelo (o 1º botão)
+        componentes.append({"type": "button", "sub_type": "url", "index": "0", "parameters": [{"type": "text", "text": botao_url}]})
     if parametros:
         componentes.append(
             {
@@ -77,6 +81,8 @@ async def enviar_template(
     template: str,
     parametros: list[str],
     idioma: str = "pt_BR",
+    imagem: str | None = None,
+    botao_url: str | None = None,
 ) -> Resposta:
     """Manda um template aprovado. Nunca levanta por recusa da Meta — devolve o motivo.
 
@@ -85,7 +91,7 @@ async def enviar_template(
     mensagem; um 500 aqui viraria "erro interno" numa tela que precisava dizer "o cliente
     bloqueou o seu número".
     """
-    return await _enviar(token, phone_number_id, _corpo_do_template(telefone, template, idioma, parametros))
+    return await _enviar(token, phone_number_id, _corpo_do_template(telefone, template, idioma, parametros, imagem, botao_url))
 
 
 async def enviar_conteudo(*, token: str, phone_number_id: str, telefone: str, tipo: str,

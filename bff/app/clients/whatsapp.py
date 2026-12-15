@@ -176,6 +176,7 @@ async def templates() -> list[dict[str, Any]]:
 async def enviar_template(
     *, telefone: str, template: str, parametros: list[str], origem: str | None = None,
     evento_em: datetime | str | None, idioma: str | None = None, idempotencia: str | None = None,
+    imagem: str | None = None, botao_url: str | None = None,
 ) -> dict[str, Any]:
     """O modelo aprovado na Meta: sempre aviso, então `evento_em` (a hora do EVENTO) é obrigatória; sem ela, ou com
     mais de 1 h, não sai (`trava_de_horario`)."""
@@ -193,6 +194,7 @@ async def enviar_template(
             "origem": origem,
             **({"idioma": idioma} if idioma else {}),
             **({"idempotencia": idempotencia} if idempotencia else {}),
+            **({"imagem": imagem} if imagem else {}), **({"botao_url": botao_url} if botao_url else {}),
         },
     )
 

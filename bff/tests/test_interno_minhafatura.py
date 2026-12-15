@@ -291,6 +291,7 @@ def test_o_aviso_sai_pelo_push_do_aplicativo_e_pelo_whatsapp_na_janela(http, db,
 
 def test_fora_da_janela_sai_o_modelo_aprovado_na_meta(http, db, mandados, monkeypatch):
     modelos = []
+    monkeypatch.setitem(mf._MODELO_2, "de_novo_em", float("inf"))          # aqui, o modelo só de texto (o com imagem tem o teste dele)
 
     async def enviar_template(**kw):
         modelos.append(kw)
@@ -358,3 +359,25 @@ def test_o_envio_devolve_o_numero_e_o_id_e_as_mensagens_dizem_o_estado(http, db,
     monkeypatch.setattr(whatsapp, "_req", _req)
     assert http.get("/api/v1/interno/minhafatura/mensagens?ids=7,x", headers=H).json() == [
         {"id": 7, "status": "lida", "status_em": "2026-12-15T16:36:00Z", "erro": None, "wamid": "wamid.X"}]
+
+
+def test_a_fatura_do_mes_sai_pelo_modelo_com_imagem_e_botao_e_cai_no_de_texto_se_a_meta_recusar(http, db, mandados, monkeypatch):
+    pedidos = []
+
+    async def enviar_template(**kw):
+        pedidos.append(kw)
+        return {"ok": kw["template"] != mf.MODELO_2 or aprovado, "id": len(pedidos), "erro": None if aprovado else "(#132001) não existe"}
+    monkeypatch.setattr(whatsapp, "enviar_template", enviar_template)
+    monkeypatch.setitem(mf._MODELO_2, "de_novo_em", 0.0)
+    u = _cliente(db, "novo.modelo")
+    link = "https://fatura.gestao.solar/f/abc123"
+    corpo = {"pessoa": u.apelido, "texto": "Sua fatura.", "modelo": {"nome": "gs_fatura_do_mes", "parametros": ["Padaria", "dezembro", "R$ 1,00", "15/12", link]}}
+    aprovado = True
+    r = http.post(URL, headers=H, json=corpo).json()
+    assert r["enviado"] and r["como"] == "modelo gs_fatura_do_mes_2" and len(pedidos) == 1
+    assert pedidos[0]["botao_url"] == "abc123" and pedidos[0]["parametros"] == ["Padaria", "dezembro", "R$ 1,00", "15/12"] and pedidos[0]["imagem"].endswith("/img/economia.png")
+    aprovado = False                                      # a Meta recusa o novo: sai o de texto, e o novo descansa meia hora
+    r = http.post(URL, headers=H, json=corpo).json()
+    assert r["enviado"] and r["como"] == "modelo gs_fatura_do_mes" and [p["template"] for p in pedidos[1:]] == [mf.MODELO_2, "gs_fatura_do_mes"]
+    http.post(URL, headers=H, json=corpo)
+    assert pedidos[-1]["template"] == "gs_fatura_do_mes" and len(pedidos) == 4

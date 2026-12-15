@@ -11,6 +11,7 @@ aprovados em 14/12/2026) e, fora da janela, sai ele no lugar do texto. Sem `mode
 
 import asyncio
 import logging
+import time
 from datetime import UTC, datetime
 from urllib.parse import urlsplit
 
@@ -57,6 +58,11 @@ class _Documento(BaseModel):
 class _Modelo(BaseModel):
     nome: str = Field(max_length=40)
     parametros: list[str] = Field(min_length=5, max_length=5)
+
+
+#: o modelo da fatura do mês com a imagem no topo e o botão de link (pedido à Meta em 15/12/2026)
+MODELO_2 = "gs_fatura_do_mes_2"
+_MODELO_2 = {"de_novo_em": 0.0}
 
 
 class _Envio(BaseModel):
@@ -127,14 +133,29 @@ async def enviar(b: _Envio, db: Session = Depends(get_db)) -> _Saida:
     telefone = user.telefone
     db.commit()                                             # solta a conexão enquanto o minhaFatura e o gateway respondem
     if not na_janela:
+        nome, r = b.modelo.nome, None
         try:
-            r = await whatsapp.enviar_template(
-                telefone=telefone, template=b.modelo.nome, parametros=parametros, origem="minhafatura",
-                evento_em=datetime.now(UTC), idempotencia=f"minhafatura:{b.chave}" if b.chave else None)
+            # a fatura do mês sai primeiro pelo modelo com a imagem e o botão «Abrir a fatura» (gs_fatura_do_mes_2); enquanto
+            # a Meta não o aprovar (ou se ela o pausar), ela o recusa na hora e sai o modelo só de texto, de sempre
+            fim = parametros[-1].removeprefix(get_settings().minhafatura_web_url.rstrip("/") + "/f/")
+            if nome == "gs_fatura_do_mes" and fim != parametros[-1] and time.monotonic() >= _MODELO_2["de_novo_em"]:
+                r = await whatsapp.enviar_template(
+                    telefone=telefone, template=MODELO_2, parametros=parametros[:-1], origem="minhafatura",
+                    imagem=f"{get_settings().minhafatura_web_url.rstrip('/')}/img/economia.png", botao_url=fim,
+                    evento_em=datetime.now(UTC), idempotencia=f"minhafatura:{b.chave}:2" if b.chave else None)
+                if (r or {}).get("ok"):
+                    nome = MODELO_2
+                else:
+                    log.warning("minhafatura: o modelo com imagem não saiu (%s); vai o de texto", str((r or {}).get("erro"))[:200])
+                    _MODELO_2["de_novo_em"], r = time.monotonic() + 1800, None      # tenta de novo em meia hora
+            if r is None:
+                r = await whatsapp.enviar_template(
+                    telefone=telefone, template=b.modelo.nome, parametros=parametros, origem="minhafatura",
+                    evento_em=datetime.now(UTC), idempotencia=f"minhafatura:{b.chave}" if b.chave else None)
         except whatsapp.GatewayIndisponivel as exc:
             log.warning("minhafatura: o gateway não mandou o modelo a %s: %s", user.apelido, exc)
             return _Saida(enviado=False, motivo=f"O WhatsApp do Gestão Solar não mandou: {str(exc)[:200]}")
-        ext = dict(telefone=telefone, como=f"modelo {b.modelo.nome}", mensagem_id=(r or {}).get("id"))
+        ext = dict(telefone=telefone, como=f"modelo {nome}", mensagem_id=(r or {}).get("id"))
         if not (r or {}).get("ok"):
             erro = str((r or {}).get("erro") or "sem resposta do gateway")[:200]
             return _Saida(enviado=False, motivo=f"O WhatsApp recusou a mensagem: {erro}", **ext)

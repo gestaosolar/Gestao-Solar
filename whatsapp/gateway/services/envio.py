@@ -47,13 +47,15 @@ async def enviar_template(
     idioma: str = "pt_BR",
     origem: str | None = None,
     idempotencia: str | None = None,
+    imagem: str | None = None,
+    botao_url: str | None = None,
 ) -> Envio:
     return await _registrar_e_enviar(
         db, telefone, tipo="template", template=template,
-        texto=" · ".join(str(p) for p in parametros) or None, origem=origem, idempotencia=idempotencia,
+        texto=" · ".join(str(p) for p in [*parametros, *([botao_url] if botao_url else [])]) or None, origem=origem, idempotencia=idempotencia,
         chamada=lambda cred, destino: graph.enviar_template(
             token=cred.token or "", phone_number_id=cred.phone_number_id or "", telefone=destino,
-            template=template, parametros=parametros, idioma=idioma),
+            template=template, parametros=parametros, idioma=idioma, imagem=imagem, botao_url=botao_url),
     )
 
 

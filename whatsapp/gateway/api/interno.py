@@ -150,6 +150,9 @@ class TemplateIn(BaseModel):
     template: str = Field(min_length=1, max_length=80)
     parametros: list[str] = []
     idioma: str = "pt_BR"
+    #: o modelo com cabeçalho de imagem (o endereço público dela) e com botão de link (o fim do endereço do botão)
+    imagem: str | None = Field(default=None, max_length=500)
+    botao_url: str | None = Field(default=None, max_length=500)
     #: Quem pediu: `bff`, `robo`… Aparece no histórico e separa o que o motor mandou.
     origem: str | None = None
     #: Pedir de novo com a mesma chave devolve a mensagem da primeira vez, sem mandar outra.
@@ -181,6 +184,8 @@ async def enviar_template(corpo: TemplateIn, db: Session = Depends(get_db)) -> E
             idioma=corpo.idioma,
             origem=corpo.origem,
             idempotencia=corpo.idempotencia,
+            imagem=corpo.imagem,
+            botao_url=corpo.botao_url,
         )
     except svc_envio.EnvioIndisponivel as exc:
         raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, str(exc)) from exc
