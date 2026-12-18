@@ -238,7 +238,7 @@ o arquivo de teste da mudança primeiro e a suíte toda antes do push.
 a primeira conta de um ambiente novo (o painel não tem cadastro aberto; a senha é pedida no terminal ou vem de
 `GS_SENHA`); `smoke.py [email-do-dono]` confere as credenciais de serviço (e, com o e-mail, o escopo daquele
 proprietário) contra os sistemas de verdade; `conferir_exportacao.py` e `conferir_relatorio_mensal.py` conferem o
-"Baixar dados" e o relatório mensal contra o upstream real. `conferir_entrada_sem_login.py` confere, num Chromium sem tela, o padrão de
+"Baixar dados" e o relatório mensal contra o upstream real. `dar_acesso.py` dá acesso a uma pessoa às usinas em TODOS os sistemas de uma vez (GS, meuWatt, meuPlano, meuGuarda, helper; só leitura, `--atuacao` dá a senha; sem e-mail; idempotente; roda DENTRO do contêiner da API, o comando está no cabeçalho do script; o Renan, 18/12/2026: "vai ser frequente, precisaria ter isso mapeado"). `conferir_entrada_sem_login.py` confere, num Chromium sem tela, o padrão de
 entrada pelo GS nos sistemas (`docs/CONTRATO_PASSE.md` §2c: nada de tela de login ao vir do GS). Nenhum deles é teste automatizado: todos batem em API de
 verdade.
 
