@@ -138,3 +138,29 @@ def test_esqueci_com_acao_de_equipamento_esperando_fala_da_senha_de_atuacao(db, 
         helper.PENDENTES.pop(conta.id, None)
     assert len(enviados) == 1 and "senha de atuação" in enviados[0]["texto"] and "/nova-senha" not in enviados[0]["texto"]
     assert db.query(RedefinicaoDeSenha).count() == 0                             # nenhum link de entrar foi emitido
+
+
+def test_conta_da_plataforma_sem_empresa_tambem_recebe_o_link(db, monkeypatch):
+    """O donva (administrador, sem empresa) ouvia "não está em nenhuma empresa de O&M" e ficava sem como entrar."""
+    from app.services import assistente
+    adm = User(apelido="adm", nome="Adm", perfil=Perfil.ADMINISTRADOR, empresa_id=None, telefone="+5517999990001",
+               senha_hash=gerar_hash_senha("senha-antiga-1"))
+    db.add(adm)
+    db.commit()
+    enviados = []
+
+    async def enviar(**k):
+        enviados.append(k)
+        return {"ok": True}
+
+    async def nada(*a, **k):
+        return None
+    monkeypatch.setattr(assistente.whatsapp, "enviar_conteudo", enviar)
+    monkeypatch.setattr(assistente, "_ocultar_no_gateway", nada)
+    monkeypatch.setattr(assistente, "SessionLocal", lambda: db)
+    asyncio.run(assistente._atender({"id": 93, "telefone": "+5517999990001", "tipo": "text",
+                                     "texto": "esqueci a senha", "ocorrida_em": datetime.now(UTC).isoformat()}))
+    assert len(enviados) == 1 and "/nova-senha#t=" in enviados[0]["texto"]
+    asyncio.run(assistente._atender({"id": 94, "telefone": "+5517999990001", "tipo": "text",
+                                     "texto": "oi", "ocorrida_em": datetime.now(UTC).isoformat()}))
+    assert "nenhuma empresa" in enviados[1]["texto"]                               # o resto do bot segue fechado

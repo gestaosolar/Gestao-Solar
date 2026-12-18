@@ -2180,7 +2180,10 @@ async def _atender(evento: dict) -> None:
                 _registrar(db, telefone, None, "sem_conta", pergunta=pergunta, resposta=DESCONHECIDO, em=enviada)
             return
         fora = _empresa_fora(db, user)
-        if fora is not None:
+        if fora is not None and not (user.empresa_id is None and evento.get("tipo") == "text"
+                                     and esqueci_a_senha.pediu(texto)):
+            # a conta da PLATAFORMA (sem empresa) não usa o bot, mas o "esqueci a senha" vale para ela (o donva,
+            # 18/12/2026: ouviu "não está em nenhuma empresa de O&M" e ficou sem como entrar)
             await _texto(telefone, fora)
             _registrar(db, telefone, user, "nao_liberado", pergunta=pergunta, resposta=fora, em=enviada, erro=fora)
             return
