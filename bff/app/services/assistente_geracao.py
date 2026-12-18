@@ -726,8 +726,11 @@ async def excel_energia_diaria(ctx: Contexto, a: dict) -> dict:
                     "PRECISAM SER REVISADOS antes de usar (diferença acima de 0,5% com a plataforma do inversor)."}
 
 
-#: O passo do pedido → o da exportação do meuWatt (a mesma da aba Baixar dados). "minuto" é o nativo (~1 min de dia).
-PASSOS_ESTACAO = {"dia": "1d", "hora": "1h", "15min": "15m", "5min": "5m", "minuto": "native"}
+#: O passo do pedido → o da exportação do meuWatt (a mesma da aba Baixar dados). "minuto" é o nativo (cada leitura, ~1 min
+#: de dia); "dia" fecha com o total de cada mês. No balde de minutos a irradiação vem em W/m² médio e kWh/m² do intervalo
+#: (pelos incrementos do acumulado), temperatura e vento pela média.
+PASSOS_ESTACAO = {"dia": "1d", "hora": "1h", "minuto": "native",
+                  **{f"{m}min": f"{m}m" for m in (1, 2, 3, 4, 5, 6, 10, 12, 15, 20, 30)}}
 GRANDEZAS_ESTACAO = ["poa", "ghi", "temp_modulo", "temp_ambiente", "vento", "temp_ambiente_rele"]
 
 
@@ -1760,8 +1763,8 @@ FERRAMENTAS = {
         "energia por DIA e por INVERSOR (uma aba por skid, aba Geral e aba Validação que confere com a plataforma do "
         "inversor). Sem datas = mês atual até hoje.", {"usina": _USINA, "inicio": _INI, "fim": _FIM})),
     "excel_estacao": (excel_estacao, _f("excel_estacao", "Manda como ARQUIVO (Excel) os dados da ESTAÇÃO "
-        "SOLARIMÉTRICA, uma coluna por grandeza. Sem passo = por dia (o acumulado/média do dia); 'hora' ou 'minuto' só "
-        "se a pessoa pedir.", {"usina": _USINA, "inicio": _INI, "fim": _FIM,
+        "SOLARIMÉTRICA, uma coluna por grandeza, com o total de cada mês no passo dia. Sem passo = por dia; intervalo "
+        "('5min', '10min', 'hora') ou 'minuto' (cada leitura) só se a pessoa pedir.", {"usina": _USINA, "inicio": _INI, "fim": _FIM,
          "passo": {"type": "string", "enum": list(PASSOS_ESTACAO)},
          "grandezas": {"type": "array", "items": {"type": "string", "enum": GRANDEZAS_ESTACAO}, "description":
                        "Só as pedidas (poa = irradiância no plano, ghi = horizontal); vazio = todas da estação."},

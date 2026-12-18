@@ -66,6 +66,8 @@ async def test_minuto_a_minuto_so_as_pedidas(monkeypatch):
                                        "hora_inicio": "06:00", "hora_fim": "18:00"})
     p = mw.pedidos[0][1]
     assert p["step"] == "native" and p["estacao"]["variaveis"] == ["ghi"]
+    await ger.excel_estacao(_ctx(mw), {"inicio": "2026-12-10", "passo": "10min"})
+    assert mw.pedidos[1][1]["step"] == "10m"
     assert (p["start_time"], p["end_time"]) == ("06:00", "18:00")
 
 

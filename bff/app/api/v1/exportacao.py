@@ -255,10 +255,10 @@ VarEstacao = Literal[
 VarFronteira = Literal["energia"]
 VarSistema = Literal["pr", "produtividade"]
 
-#: Os cinco passos, do mais fino ao mais grosso. O teto de dias de cada um vem nas opções
+#: Os passos, do mais fino ao mais grosso (os de minuto são os que dividem a hora, como na mw-api). O teto de dias de cada um vem nas opções
 #: (`limites`), não daqui: quem manda no teto é o servidor, e repeti-lo aqui criaria dois
 #: números respondendo à mesma pergunta.
-Passo = Literal["native", "5m", "15m", "1h", "1d"]
+Passo = Literal["native", "1m", "2m", "3m", "4m", "5m", "6m", "10m", "12m", "15m", "20m", "30m", "1h", "1d"]
 
 _HHMM = re.compile(r"^([01]\d|2[0-3]):[0-5]\d$")
 
