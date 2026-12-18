@@ -726,6 +726,55 @@ async def excel_energia_diaria(ctx: Contexto, a: dict) -> dict:
                     "PRECISAM SER REVISADOS antes de usar (diferença acima de 0,5% com a plataforma do inversor)."}
 
 
+#: O passo do pedido → o da exportação do meuWatt (a mesma da aba Baixar dados). "minuto" é o nativo (~1 min de dia).
+PASSOS_ESTACAO = {"dia": "1d", "hora": "1h", "15min": "15m", "5min": "5m", "minuto": "native"}
+GRANDEZAS_ESTACAO = ["poa", "ghi", "temp_modulo", "temp_ambiente", "vento", "temp_ambiente_rele"]
+
+
+async def excel_estacao(ctx: Contexto, a: dict) -> dict:
+    """Os dados da estação solarimétrica como ARQUIVO (o dono, 18/12/2026: "exportar os dados da estação … separando
+    por coluna as grandezas … intervalo de dias … horário, minuto a minuto … senão o acumulado por dia"). É a
+    exportação da aba Baixar dados do meuWatt, só com o bloco da estação: uma coluna por grandeza, os tetos de dias
+    e a retenção são os de lá."""
+    from app.api.v1.exportacao import EstacaoIn, PedidoIn
+    from app.clients import whatsapp
+    u = _usina(ctx, a.get("usina"))
+    ini, fim = _periodo(a.get("inicio"), a.get("fim"))
+    passo = PASSOS_ESTACAO.get(a.get("passo") or "dia")
+    if passo is None:
+        raise Recusa(f"Passo: {', '.join(PASSOS_ESTACAO)}.")
+    est = (await ctx.mw.export_options(u["slug"])).get("estacao") or {}
+    if not est.get("disponivel"):
+        return {"erro": f"{u['nome']} não tem estação solarimétrica com dado no monitoramento."}
+    tem = {k for k, v in (est.get("colunas") or {}).items() if v} | ({"temp_ambiente_rele"} if est.get("temp_ambiente_rele") else set())
+    pedidas = [g for g in (a.get("grandezas") or []) if g in GRANDEZAS_ESTACAO]
+    grandezas = [g for g in (pedidas or [g for g in GRANDEZAS_ESTACAO if g != "temp_ambiente_rele"]) if g in tem]
+    if not grandezas:
+        return {"erro": f"A estação de {u['nome']} não mede {', '.join(pedidas)}.", "a_estacao_mede": sorted(tem)}
+    pedido = PedidoIn(inicio=ini, fim=fim, passo=passo, estacao=EstacaoIn(variaveis=grandezas),
+                      hora_inicio=a.get("hora_inicio") or "00:00", hora_fim=a.get("hora_fim") or "23:59")
+    try:
+        async with ctx.mw.export_raw(u["slug"], pedido.para_o_upstream()) as r:
+            raw = await r.aread()
+    except httpx.HTTPStatusError as e:
+        d = e.response.json().get("detail") if "json" in e.response.headers.get("content-type", "") else None
+        if e.response.status_code == 429:
+            return {"erro": "Muitos pedidos de arquivo seguidos: tente de novo em um minuto."}
+        if isinstance(d, dict):     # a recusa de regra: teto de dias do passo, retenção, tamanho
+            return {"erro": d.get("message") or d.get("motivo"), "motivo": d.get("motivo"),
+                    "nota": "Explique o limite com as palavras da pessoa e ofereça o passo maior (dia não tem prazo)."}
+        raise
+    nome = f"estacao-{u['slug']}-{ini}-{fim}-{a.get('passo') or 'dia'}.xlsx"
+    r = await whatsapp.enviar_conteudo(telefone=ctx.telefone, tipo="document", arquivo=raw, filename=nome,
+                                       mime=_XLSX, texto=nome)
+    ok = bool(r and r.get("ok"))
+    if ok:
+        ctx.enviados.append(nome)
+    return {"arquivo": nome, "enviado_no_chat": ok, "erro": None if ok else (r or {}).get("erro"),
+            "grandezas": grandezas, "passo": a.get("passo") or "dia", "inicio": ini.isoformat(), "fim": fim.isoformat(),
+            "a_estacao_tambem_mede": sorted(tem - set(grandezas))}
+
+
 def _conta_da_perda(memoria: list[dict] | None) -> dict:
     """De onde veio a perda do inversor, dia a dia, no texto do meuWatt (o dono, 17/11/2026: "preciso de memória para
     cada cálculo"): pares × kWp − o que produziu, ou PR × irradiância × kWp. Até 6 dias; o resto vira um aviso."""
@@ -1710,6 +1759,14 @@ FERRAMENTAS = {
     "excel_energia_diaria": (excel_energia_diaria, _f("excel_energia_diaria", "Manda como ARQUIVO o Excel da "
         "energia por DIA e por INVERSOR (uma aba por skid, aba Geral e aba Validação que confere com a plataforma do "
         "inversor). Sem datas = mês atual até hoje.", {"usina": _USINA, "inicio": _INI, "fim": _FIM})),
+    "excel_estacao": (excel_estacao, _f("excel_estacao", "Manda como ARQUIVO (Excel) os dados da ESTAÇÃO "
+        "SOLARIMÉTRICA, uma coluna por grandeza. Sem passo = por dia (o acumulado/média do dia); 'hora' ou 'minuto' só "
+        "se a pessoa pedir.", {"usina": _USINA, "inicio": _INI, "fim": _FIM,
+         "passo": {"type": "string", "enum": list(PASSOS_ESTACAO)},
+         "grandezas": {"type": "array", "items": {"type": "string", "enum": GRANDEZAS_ESTACAO}, "description":
+                       "Só as pedidas (poa = irradiância no plano, ghi = horizontal); vazio = todas da estação."},
+         "hora_inicio": {"type": "string", "description": "HH:MM do 1º dia, só se pedirem."},
+         "hora_fim": {"type": "string", "description": "HH:MM do último dia, só se pedirem."}}, ["inicio"])),
     "resumo_executivo": (resumo_executivo, _f("resumo_executivo", "Texto do resumo executivo do mês (veredito, "
         "destaques, perdas, ações e a observação da O&M).", {"usina": _USINA, "mes": _MES}, ["mes"])),
     "gemeo": (gemeo, _f("gemeo", "GÊMEO DIGITAL de uma usina (hoje Ibitinga, Porto Ferreira, Pirapozinho, Tietê, Ouro Fino e "

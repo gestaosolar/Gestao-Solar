@@ -4968,5 +4968,26 @@
    "reles"
   ],
   "origem": "log #814"
+ },
+ {
+  "frase": "Exporte os dados da estação solarimétrica de Ibitinga de novembro",
+  "espera": [
+   "excel_estacao"
+  ],
+  "origem": "pedido do dono 18/12/2026"
+ },
+ {
+  "frase": "Me manda a irradiância minuto a minuto de porto ferreira de ontem",
+  "espera": [
+   "excel_estacao"
+  ],
+  "origem": "pedido do dono 18/12/2026"
+ },
+ {
+  "frase": "Planilha da estação de ibitinga hora a hora da última semana, só temperatura do módulo e ambiente",
+  "espera": [
+   "excel_estacao"
+  ],
+  "origem": "pedido do dono 18/12/2026"
  }
 ]
