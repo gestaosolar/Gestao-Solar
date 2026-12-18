@@ -124,13 +124,21 @@ async def _turno(apelido: str, frase: str, inteira: bool, sem: tuple = (), antes
         db.close()
 
 
+PRAZO_S = 240
+
+
 async def _varias(casos: list[dict], inteira: bool, vezes: int) -> list[tuple[dict, dict]]:
     sem = asyncio.Semaphore(PARALELO)
 
     async def um(caso):
         async with sem:
-            return caso, await _turno(caso.get("como", "renan.marquezini"), caso["frase"], inteira,
-                                      tuple(caso.get("sem", ())), tuple(caso.get("antes", ())))
+            try:                    # uma chamada presa não segura o banco inteiro (18/12/2026: 3 h parado)
+                return caso, await asyncio.wait_for(_turno(caso.get("como", "renan.marquezini"), caso["frase"], inteira,
+                                                           tuple(caso.get("sem", ())), tuple(caso.get("antes", ()))),
+                                                    PRAZO_S)
+            except TimeoutError:
+                return caso, {"erro": f"passou de {PRAZO_S} s sem resposta", "ferramentas": [], "texto": "",
+                              "chamadas": []}
     return await asyncio.gather(*(um(c) for c in casos for _ in range(vezes)))
 
 

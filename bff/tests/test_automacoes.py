@@ -699,3 +699,54 @@ async def test_a_leitura_e_dividida_entre_as_regras_do_mesmo_dono_na_mesma_volta
     mw.leit["pirapozinho"], mw.mon["pirapozinho"] = _rele([7900, 7900, 7900], T0), _mon(T0)
     await auto.rodar_tique(db, T0)
     assert sorted(mw.chamadas) == [("leituras", "pirapozinho"), ("monitoramento", "pirapozinho")]   # uma vez cada
+
+
+async def test_por_email_sai_fora_da_janela_e_sem_email_no_cadastro_falha_dizendo(mundo, monkeypatch):
+    """O Renan, 18/12/2026: "envia via e-mail todo dia no horário tal". O e-mail não depende da janela do WhatsApp."""
+    from app.services.central import canais as cc
+
+    db, renan, s = mundo["db"], mundo["renan"], mundo["saidas"]
+    mandados = []
+
+    async def _mandar(para, assunto, texto, chave):
+        mandados.append((para, assunto, texto))
+        return cc.Saida("aceita", None, "<x@gestao.solar>")
+
+    monkeypatch.setattr(cc, "mandar_email", _mandar)
+    _janela(db, renan, T0 - timedelta(days=2))               # a janela fechou
+    r = auto.criar(db, renan, nome="Geração por e-mail", gatilho={"tipo": "uma_vez", "em": (T0 + timedelta(minutes=1)).isoformat()},
+                   acao={"tipo": "mensagem", "texto": "um"}, entrega={"canais": ["email"]}, agora=T0)
+    await auto.rodar_tique(db, T0 + timedelta(minutes=1))
+    d = _disparos(db, r)[0]
+    assert d.status == "enviada" and d.canal == "email" and s["whatsapp"] == []
+    assert mandados[0][0] == "r@x.com" and mandados[0][1] == "Geração por e-mail" and "um" in mandados[0][2]
+    renan.email = None
+    db.commit()
+    r2 = auto.criar(db, renan, nome="B", gatilho={"tipo": "uma_vez", "em": (T0 + timedelta(minutes=2)).isoformat()},
+                    acao={"tipo": "mensagem", "texto": "dois"}, entrega={"canais": ["email"]}, agora=T0)
+    await auto.rodar_tique(db, T0 + timedelta(minutes=2))
+    d2 = _disparos(db, r2)[0]
+    assert d2.status == "falhou" and "não tem e-mail" in d2.erro
+
+
+async def test_o_bot_pede_o_email_que_falta_antes_de_criar_a_regra(mundo):
+    from types import SimpleNamespace
+
+    from app.services import assistente_automacoes as aa
+    from app.services.assistente_geracao import Recusa
+
+    renan = mundo["renan"]
+    renan.email = None
+    ctx = SimpleNamespace(db=mundo["db"], user=renan, mw=mundo["mw"], pedido="")
+    a = {"tipo": "lembrete", "texto": "ver a geração", "daqui_a_min": 30, "canais": ["email"]}
+    with pytest.raises(Recusa, match="pergunte qual e-mail"):
+        await aa._montar(ctx, a)
+    with pytest.raises(Recusa, match="não parece um e-mail"):
+        await aa._montar(ctx, {**a, "email": "roberto arroba x"})
+    plano = await aa._montar(ctx, {**a, "email": "Roberto@X.com"})
+    assert plano["email_novo"] == "roberto@x.com" and "por e-mail para roberto@x.com" in plano["resumo"]
+    renan.email = "r@x.com"                                  # com cadastro: o e-mail ditado vale só para a regra
+    plano = await aa._montar(ctx, {**a, "email": "contador@y.com"})
+    assert plano["email_novo"] is None and plano["entrega"] == {"canais": ["email"], "email": "contador@y.com"}
+    plano = await aa._montar(ctx, a)
+    assert plano["entrega"] == {"canais": ["email"]} and "por e-mail para r@x.com" in plano["resumo"]

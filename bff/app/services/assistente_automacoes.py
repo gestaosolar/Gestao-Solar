@@ -150,6 +150,21 @@ async def _trafo(ctx, link, alvo: str | None) -> tuple[str, float | None]:
     raise Recusa(f"Qual trafo de {link.nome}? " + ", ".join(nomes) + ". Pergunte (uma pergunta só).")
 
 
+_EMAIL = re.compile(r"[^@\s]+@[^@\s]+\.[a-z]{2,}", re.I)
+
+
+def _email(valor: Any) -> str:
+    """O e-mail que a pessoa escreveu; sem ele, a pergunta (pedido do Renan, 18/12/2026: sem e-mail no cadastro, pede
+    antes e completa o cadastro)."""
+    e = str(valor or "").strip().lower()
+    if not e:
+        raise Recusa("Você não tem e-mail no cadastro do Gestão Solar: pergunte qual e-mail (uma pergunta só); ele fica "
+                      "no cadastro.")
+    if not _EMAIL.fullmatch(e):
+        raise Recusa(f"«{e}» não parece um e-mail: pergunte de novo.")
+    return e
+
+
 def _como_chega(ctx) -> str:
     from app.services import avisos, trava_de_horario
 
@@ -195,7 +210,10 @@ FERRAMENTA_CRIAR = _f(
               "description": "resumo_geracao = o resumo da geração de hoje, sem IA; ia = a IA analisa"},
      "pr_abaixo_de": {"type": "number", "description": "condição: só se o PR do dia ficar abaixo deste % (ex.: 70)"},
      "so_com_os_aberta": {"type": "boolean", "description": "gente na usina: só avisa com OS aberta (padrão: sim)"},
-     "canais": {"type": "array", "items": {"type": "string", "enum": ["whatsapp", "push"]}},
+     "canais": {"type": "array", "items": {"type": "string", "enum": ["whatsapp", "push", "email"]},
+                "description": "por onde chega; 'por e-mail' = email. Sem dizer: WhatsApp e aplicativo"},
+     "email": {"type": "string", "description": "o e-mail de destino que a pessoa ESCREVEU nesta conversa (sem dizer: o "
+                                                "do cadastro; sem cadastro, o sistema pede); nunca invente"},
      "nome": {"type": "string", "description": "um nome curto, se a pessoa deu"}},
     ["tipo"])
 
@@ -203,7 +221,7 @@ FERRAMENTA_CRIAR = _f(
 async def _montar(ctx, a: dict) -> dict:
     """A regra pronta para gravar: nome, gatilho, condições, escopo, ação, entrega, situação e o resumo em uma linha."""
     tipo = a.get("tipo")
-    canais = [c for c in a.get("canais") or [] if c in ("whatsapp", "push")]
+    canais = [c for c in a.get("canais") or [] if c in ("whatsapp", "push", "email")]
     condicoes: list[dict] = []
     escopo: dict = {}
     situacao = "ligada"
@@ -314,8 +332,12 @@ async def _montar(ctx, a: dict) -> dict:
         raise Recusa("Que tipo de automação? Lembrete, horário, leitura ou gente na usina: pergunte.")
     if acao.get("tipo") == "ia":
         situacao = "ensaio"
-    return {"nome": nome, "gatilho": gatilho, "condicoes": condicoes, "escopo": escopo, "acao": acao,
-            "entrega": {"canais": canais}, "situacao": situacao, "resumo": resumo}
+    email = None
+    if "email" in canais:
+        email = _email(a.get("email")) if a.get("email") or not ctx.user.email else ctx.user.email
+        resumo += f" (por e-mail para {email})"
+    return {"email_novo": None if ctx.user.email else email, "email": email, "nome": nome, "gatilho": gatilho, "condicoes": condicoes, "escopo": escopo, "acao": acao,
+            "entrega": {"canais": canais, **({"email": email} if a.get("email") else {})}, "situacao": situacao, "resumo": resumo}
 
 
 async def criar_automacao(ctx, a: dict) -> dict:
@@ -325,10 +347,26 @@ async def criar_automacao(ctx, a: dict) -> dict:
     if len(auto.ativas(ctx.db, ctx.user.id)) >= auto.MAX_REGRAS:
         raise Recusa(f"Você já tem {auto.MAX_REGRAS} regras: peça para apagar alguma antes.")
     ensaio = plano["situacao"] == "ensaio"
-    como_chega = _como_chega(ctx)
+    canais = plano["entrega"]["canais"]
+    como_chega = _como_chega(ctx) if set(canais) - {"email"} else ""
+    if "email" in canais:
+        como_chega = f"Chega por e-mail ({plano['email']}). {como_chega}".strip()
     pedido = ctx.pedido or None
 
     async def executar(db, user, telefone: str) -> str:
+        fim_email = ""
+        if plano["email_novo"]:
+            from app.services import acessos, cadastro
+
+            antes = acessos.retrato(user)
+            try:
+                await cadastro.gravar(db, user, user.empresa_id, email=plano["email_novo"])
+            except Exception as e:                         # noqa: BLE001 — o meuPlano recusou: nada muda aqui
+                return f"❌ Não gravei o e-mail {plano['email_novo']} no seu cadastro ({getattr(e, 'detail', e)}): nada foi criado."
+            db.commit()
+            acessos.mudou(db, user, user, acessos.diferencas(antes, acessos.retrato(user)), "bot do WhatsApp",
+                          empresa_id=user.empresa_id)
+            fim_email = f" O e-mail {plano['email_novo']} ficou no seu cadastro."
         try:
             regra = auto.criar(db, user, nome=plano["nome"], gatilho=plano["gatilho"], acao=plano["acao"],
                                condicoes=plano["condicoes"], escopo=plano["escopo"], entrega=plano["entrega"],
@@ -337,7 +375,7 @@ async def criar_automacao(ctx, a: dict) -> dict:
             return f"❌ Não criei: {e}"
         fim = (f" Nasce em ENSAIO: o 1º aviso chega marcado [ensaio]; se ficar bom, diga «liga a regra {regra.id}»."
                if ensaio else "")
-        return f"✅ Regra {regra.id} criada: {plano['resumo']}.{fim} {como_chega}"
+        return f"✅ Regra {regra.id} criada: {plano['resumo']}.{fim}{fim_email} {como_chega}"
 
     return helper.propor(ctx, f"Criar a regra «{plano['nome']}»: {plano['resumo']}", 600, executar,
                          [("Nasce em ensaio (o 1º aviso sai marcado [ensaio])." if ensaio else ""), como_chega],
@@ -371,7 +409,10 @@ async def minhas_automacoes(ctx, a: dict) -> dict:
     saida = []
     for r in regras:
         d = auto.ultimo_disparo(ctx.db, r)
-        item = {"numero": r.id, "nome": r.nome, "quando": auto.descrever(r), "situacao": r.situacao}
+        item = {"numero": r.id, "nome": r.nome, "quando": auto.descrever(r), "situacao": r.situacao,
+                "chega_por": (r.entrega or {}).get("canais") or ["whatsapp", "push"]}
+        if "email" in item["chega_por"]:
+            item["email_para"] = (r.entrega or {}).get("email") or ctx.user.email
         if (onde := auto.onde(ctx.db, r)):
             item["onde"] = onde
         if r.situacao in ("ligada", "ensaio") and (r.gatilho or {}).get("tipo") in ("horario", "uma_vez") and r.proxima_em:
@@ -520,6 +561,7 @@ FERRAMENTAS = {
 SO_NA_CONVERSA = frozenset(FERRAMENTAS)
 
 PROMPT = """- AUTOMAÇÃO e LEMBRETE são do Gestão Solar (não do meuPlano): "me lembra de…", "me avisa se/quando…", "todo dia às…",
+  "me manda/envia por e-mail todo dia às…" (canais email; o formato que ela pedir vai em `texto` com acao ia),
   "se a tensão/temperatura… passar…", "se entrar alguém na usina…" → `criar_automacao` (as palavras dela; dia, hora e
   "daqui a" quem conta é o sistema). "Quais regras eu tenho", "pausa/liga/apaga/testa a regra N" → `minhas_automacoes`
   e `mexer_automacao`. Só "cria um lembrete NO MEUPLANO" (ou de uma OS ou tarefa de lá) vai à `manutencao`.

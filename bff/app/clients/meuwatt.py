@@ -222,7 +222,7 @@ class MeuWattClient:
     async def funcionarios(self, empresa_id: int) -> list[dict[str, Any]]:
         return await self._get(f"/enterprises/{int(empresa_id)}/employees")
 
-    async def provisionar(self, subject: str, email: str, nome: str, vincular_existente: bool) -> dict[str, Any]:
+    async def provisionar(self, subject: str, email: str | None, nome: str, vincular_existente: bool) -> dict[str, Any]:
         """Liga a conta `subject` do Gestão Solar a uma conta daqui: cria INERTE (entra só pelo GS) ou, com
         `vincular_existente`, a que já tem este e-mail. Exige admin da plataforma ou admin O&M."""
         return await self._enviar("POST", "/auth/external/provision", json={

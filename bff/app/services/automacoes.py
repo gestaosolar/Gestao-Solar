@@ -1188,6 +1188,15 @@ async def _entregar(db: Session, regra: Automacao, dono: User, d: AutomacaoDispa
 
     canais = list((regra.entrega or {}).get("canais") or ["whatsapp", "push"])
     saiu, erros = [], []
+    if "email" in canais:
+        para = (regra.entrega or {}).get("email") or dono.email
+        if para:
+            from app.services.central.canais import mandar_email
+            usina = db.get(PlantLink, d.plant_link_id).nome + " · " if d.plant_link_id else ""
+            r = await mandar_email(para, f"{usina}{regra.nome}", re.sub(r"[_*]", "", texto), f"auto.{regra.id}.{d.id}")
+            (saiu if r.resultado == "aceita" else erros).append("email" if r.resultado == "aceita" else r.erro)
+        else:
+            erros.append("e-mail: a pessoa não tem e-mail no Gestão Solar")
     if "whatsapp" in canais and na_janela(db, dono, agora):
         ok, erro = await _whatsapp(db, regra, dono, d, texto, agora)
         (saiu if ok else erros).append("whatsapp" if ok else erro)

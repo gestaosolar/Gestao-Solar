@@ -478,35 +478,41 @@ class Email:
         return "email", None
 
     async def enviar(self, db: Session, envio, user: User, versao, subcanal: str, chave: str) -> Saida:
-        import smtplib
-        from email.message import EmailMessage
-
-        s = get_settings()
         texto = envio.texto or ""
-        m = EmailMessage()
-        m["From"], m["To"] = s.gs_smtp_remetente, user.email
-        m["Subject"] = texto.split("\n", 1)[0] or versao.nome
-        m["Message-ID"] = f"<{chave.replace(':', '.')}@gestao.solar>"
-        m.set_content(texto)
+        return await mandar_email(user.email, texto.split("\n", 1)[0] or versao.nome, texto, chave)
 
-        def mandar() -> None:
-            cls = smtplib.SMTP_SSL if s.gs_smtp_porta == 465 else smtplib.SMTP
-            with cls(s.gs_smtp_host, s.gs_smtp_porta, timeout=20) as c:
-                if cls is smtplib.SMTP:
-                    c.starttls()
-                if s.gs_smtp_usuario:
-                    c.login(s.gs_smtp_usuario, s.gs_smtp_senha)
-                c.send_message(m)
 
-        try:
-            await asyncio.to_thread(mandar)
-        except (ConnectionRefusedError, smtplib.SMTPConnectError) as e:
-            return Saida("erro_transitorio", f"e-mail: {type(e).__name__}")
-        except smtplib.SMTPRecipientsRefused:
-            return Saida("erro_permanente", "o servidor de e-mail recusou o endereço")
-        except Exception as e:                             # noqa: BLE001 — no meio da conversa SMTP: pode ter saído
-            return Saida("incerta", f"e-mail: {type(e).__name__} (PODE ter saído)")
-        return Saida("aceita", None, m["Message-ID"])
+async def mandar_email(para: str, assunto: str, texto: str, chave: str) -> Saida:
+    """O envio pelo SMTP das `GS_SMTP_*` (Central e automações do bot). `chave` vira o Message-ID."""
+    import smtplib
+    from email.message import EmailMessage
+
+    s = get_settings()
+    if not (s.gs_smtp_host and s.gs_smtp_remetente):
+        return Saida("erro_permanente", "o e-mail do sistema não está configurado neste servidor (GS_SMTP_*)")
+    m = EmailMessage()
+    m["From"], m["To"], m["Subject"] = s.gs_smtp_remetente, para, assunto
+    m["Message-ID"] = f"<{chave.replace(':', '.')}@gestao.solar>"
+    m.set_content(texto)
+
+    def mandar() -> None:
+        cls = smtplib.SMTP_SSL if s.gs_smtp_porta == 465 else smtplib.SMTP
+        with cls(s.gs_smtp_host, s.gs_smtp_porta, timeout=20) as c:
+            if cls is smtplib.SMTP:
+                c.starttls()
+            if s.gs_smtp_usuario:
+                c.login(s.gs_smtp_usuario, s.gs_smtp_senha)
+            c.send_message(m)
+
+    try:
+        await asyncio.to_thread(mandar)
+    except (ConnectionRefusedError, smtplib.SMTPConnectError) as e:
+        return Saida("erro_transitorio", f"e-mail: {type(e).__name__}")
+    except smtplib.SMTPRecipientsRefused:
+        return Saida("erro_permanente", "o servidor de e-mail recusou o endereço")
+    except Exception as e:                             # noqa: BLE001 — no meio da conversa SMTP: pode ter saído
+        return Saida("incerta", f"e-mail: {type(e).__name__} (PODE ter saído)")
+    return Saida("aceita", None, m["Message-ID"])
 
 
 # ── SMS (pronto para plugar: sem provedor) ──────────────────────────────────

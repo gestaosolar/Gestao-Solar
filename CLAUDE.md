@@ -603,7 +603,12 @@ vai ter memória e instruções, por usuário". O plano (fases, perguntas e padr
   janela, e `avisos.na_janela_do_whatsapp` também a ignora); push do aplicativo; senão o aviso espera a próxima
   mensagem dele (`entregar_adiadas`, antes da resposta, até 1 h depois do evento, a trava de horário; o vencido é
   contado). Sem modelo aprovado na Meta não há
-  outro caminho (em 26/11 a conta tinha zero modelos).
+  outro caminho (em 26/11 a conta tinha zero modelos). **E-mail** (18/12/2026, o Renan: "envia via email todo dia no
+  horário tal"): canal `email` da regra, enviado por `central/canais.mandar_email` (Mailcow, caixa `bot@gestao.solar`,
+  `GS_SMTP_*` do Coolify, senha no cofre `email-bot-gestao.solar`), sem depender da janela; o destino é
+  `entrega.email` (o e-mail ditado na conversa) ou o do cadastro. Sem e-mail no cadastro o bot PERGUNTA e, no Sim,
+  grava no cadastro (`cadastro.gravar` + registro de acesso). Conta é 100% do GS: e-mail nunca é exigido para dar acesso
+  a produto (o meuWatt cria quem não tem com `gs<id>@sem-email.gestao.solar`, mw-api `66e5353`).
 - **Quem tem regra de usina parada LIGADA sai do aviso de parada antigo** (`avisos.paradas_por_usuario`): é o "todas
   menos a usina X" sem aviso em dobro.
 - **A IA de uma automação só lê**: `ctx.automacao` faz `helper.propor` recusar toda ação, e ela não recebe as

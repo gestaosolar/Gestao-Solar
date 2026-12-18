@@ -4989,5 +4989,42 @@
    "excel_estacao"
   ],
   "origem": "pedido do dono 18/12/2026"
+ },
+ {
+  "frase": "Todo dia às 8h me envia por e-mail o resumo da geração",
+  "espera": [
+   "criar_automacao"
+  ],
+  "argumentos": {
+   "criar_automacao": {
+    "tipo": "horario",
+    "hora": "08:00",
+    "canais": [
+     "email"
+    ]
+   }
+  },
+  "origem": "18/12 automação por e-mail (pedido do Renan)"
+ },
+ {
+  "frase": "me manda os dados de geração todo dia às 18h no meu email roberto@kamai.com.br, em tabela por inversor",
+  "espera": [
+   "criar_automacao"
+  ],
+  "argumentos": {
+   "criar_automacao": {
+    "tipo": "horario",
+    "hora": "18:00",
+    "email": "roberto@kamai.com.br"
+   }
+  },
+  "origem": "18/12 automação por e-mail (pedido do Renan)"
+ },
+ {
+  "frase": "quais automações eu tenho?",
+  "espera": [
+   "minhas_automacoes"
+  ],
+  "origem": "18/12 automação por e-mail (pedido do Renan)"
  }
 ]

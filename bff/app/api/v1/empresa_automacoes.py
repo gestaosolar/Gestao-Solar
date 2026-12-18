@@ -36,7 +36,9 @@ EVENTO = {"disparo": "Aviso", "voltou": "Voltou ao normal", "cega": "Ficou cega 
 STATUS = {"enviada": "Enviado", "entregue": "Entregue na mensagem seguinte", "adiada": "Esperando a pessoa falar",
           "venceu": "Venceu sem chegar", "simulada": "Só no registro (ensaio)", "falhou": "Falhou",
           "recusada": "Recusado", "pendente": "Enviando"}
-CANAL = {"whatsapp": "WhatsApp", "push": "Aplicativo", "whatsapp+push": "WhatsApp e aplicativo", "adiado": "—",
+CANAL = {"whatsapp": "WhatsApp", "push": "Aplicativo", "whatsapp+push": "WhatsApp e aplicativo", "email": "E-mail",
+         "email+whatsapp": "E-mail e WhatsApp", "email+push": "E-mail e aplicativo",
+         "email+whatsapp+push": "E-mail, WhatsApp e aplicativo", "adiado": "—",
          "nenhum": "—"}
 #: O estado de cada leitura, como a tela Leituras do meuWatt o diz (lá o código vem em inglês).
 ESTADO_DA_LEITURA = {"ok": "ok", "zeroed": "zerada", "unknown": "não conferida", "no_comm": "sem comunicação",
@@ -170,9 +172,10 @@ def _agenda(regra: Automacao) -> str:
 
 
 def _entrega(regra: Automacao) -> str:
-    canais = set((regra.entrega or {}).get("canais") or ["whatsapp", "push"])
-    return ("WhatsApp e aplicativo" if {"whatsapp", "push"} <= canais else "WhatsApp" if "whatsapp" in canais
-            else "Aplicativo")
+    canais = (regra.entrega or {}).get("canais") or ["whatsapp", "push"]
+    nomes = {"whatsapp": "WhatsApp", "push": "aplicativo", "email": "e-mail"}
+    t = " e ".join(nomes[c] for c in nomes if c in canais)
+    return t[:1].upper() + t[1:]
 
 
 def _saida(db: Session, regra: Automacao, donos: dict[int, User]) -> RegraOut:

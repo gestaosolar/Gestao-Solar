@@ -222,7 +222,7 @@ async def procurar_pessoa(ctx, a: dict) -> dict:
     return {"gestao_solar": gs, "meuwatt": no_mw, "meuplano": no_mp,
             "instrucao": ("Diga à pessoa, sistema por sistema, o que já existe (com o id) e pergunte o que falta antes "
                           "de chamar cadastrar_pessoa: aproveitar qual conta ou criar, o perfil em cada sistema e o "
-                          "celular; o e-mail só se for criar conta no meuWatt, ou no meuPlano sem conta no GS. Não "
+                          "celular; o e-mail só no meuPlano sem conta no GS (no resto é opcional). Não "
                           "escolha por ela. Conta 'fora da sua empresa' no GS não se aproveita.")}
 
 
@@ -236,8 +236,8 @@ CADASTRAR = {"type": "function", "function": {
                     "meuPlano (sem gs_perfil) a pessoa não ganha conta no GS, token nem bot."),
     "parameters": {"type": "object", "required": ["nome"], "properties": {
         "nome": {"type": "string"},
-        "email": {"type": "string", "description": ("obrigatório para criar conta no meuWatt; no meuPlano, só sem "
-                                                    "gs_perfil (com conta no GS, a de lá nasce do login do GS)")},
+        "email": {"type": "string", "description": ("opcional: a conta é do GS (apelido e celular bastam); no "
+                                                    "meuPlano sem gs_perfil, ele cria o login de lá")},
         "telefone": {"type": "string", "description": "celular (é por ele que o bot reconhece a pessoa)"},
         "apelido": {"type": "string", "description": "login no GS; sem ele, sai do nome"},
         "gs_perfil": {"type": "string", "enum": list(PERFIS_GS),
@@ -321,11 +321,9 @@ async def cadastrar_pessoa(ctx, a: dict) -> dict:
             if achada is None or not achada.get("gerivel", True):
                 return {"erro": f"A conta {a['mw_conta']} do meuWatt não está entre as que você administra lá."}
             alvo_email = achada.get("email")
-        elif not email:
-            return {"erro": "Para criar a conta no meuWatt falta o e-mail."}
         p["mw"] = {"papel": papel, "conta": a.get("mw_conta"), "empresa": eid, "email": alvo_email}
         qual = f"aproveitar a conta #{a['mw_conta']}" if a.get("mw_conta") else "conta nova"
-        p["linhas"].append(f"meuWatt: {qual} ({alvo_email}) como {PAPEIS_MW[papel]} da empresa #{eid}")
+        p["linhas"].append(f"meuWatt: {qual} ({alvo_email or 'sem e-mail: entra pelo login do GS'}) como {PAPEIS_MW[papel]} da empresa #{eid}")
     if papel := a.get("mp_papel"):
         if papel not in PAPEIS_MP:
             return {"erro": f"Papel do meuPlano inválido: use {', '.join(PAPEIS_MP)}."}

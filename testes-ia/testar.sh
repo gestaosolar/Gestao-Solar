@@ -17,5 +17,5 @@ tarfile.open(fileobj=io.BytesIO(sys.stdin.buffer.read())).extractall(d,filter="d
 sys.path.insert(0,d+"/bff"); sys.argv=[d+"/testes-ia/rodar.py"]+sys.argv[1:]
 runpy.run_path(sys.argv[0],run_name="__main__")'
 tar -C "$RAIZ" --exclude=__pycache__ -czf - bff/app testes-ia/rodar.py testes-ia/banco.json |
-  ssh -o BatchMode=yes -i /root/.ssh/kinghost_ed25519 root@177.153.20.214 \
+  ssh -o BatchMode=yes -o ServerAliveInterval=30 -o ServerAliveCountMax=10 -i /root/.ssh/kinghost_ed25519 root@177.153.20.214 \
     "c=\$(docker ps -q -f name=$API | head -1); docker exec -i \$c python -c '$BOOT' $ARGS"
