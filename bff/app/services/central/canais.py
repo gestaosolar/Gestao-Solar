@@ -486,6 +486,7 @@ async def mandar_email(para: str, assunto: str, texto: str, chave: str) -> Saida
     """O envio pelo SMTP das `GS_SMTP_*` (Central e automações do bot). `chave` vira o Message-ID."""
     import smtplib
     from email.message import EmailMessage
+    from email.utils import formatdate
 
     s = get_settings()
     if not (s.gs_smtp_host and s.gs_smtp_remetente):
@@ -493,6 +494,7 @@ async def mandar_email(para: str, assunto: str, texto: str, chave: str) -> Saida
     m = EmailMessage()
     m["From"], m["To"], m["Subject"] = s.gs_smtp_remetente, para, assunto
     m["Message-ID"] = f"<{chave.replace(':', '.')}@gestao.solar>"
+    m["Date"] = formatdate(localtime=True)                 # sem data a mensagem pesa contra no filtro de spam
     m.set_content(texto)
 
     def mandar() -> None:
