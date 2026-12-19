@@ -5026,5 +5026,68 @@
    "minhas_automacoes"
   ],
   "origem": "18/12 automação por e-mail (pedido do Renan)"
+ },
+ {
+  "frase": "Nenhuma string parada?",
+  "espera": [
+   "leituras_usina"
+  ],
+  "origem": "log #1023"
+ },
+ {
+  "frase": "Me de o Excel com os dados da estação solarimetrica de porto ferreira",
+  "espera": [
+   "excel_estacao"
+  ],
+  "origem": "log #1123"
+ },
+ {
+  "frase": "Me de o Excel com os dados diários da estação solarimetrica de porto ferreira",
+  "espera": [
+   "excel_estacao"
+  ],
+  "origem": "log #1124"
+ },
+ {
+  "frase": "Me de o plano de manutencao de porto ferreira",
+  "espera": [
+   "manutencao"
+  ],
+  "origem": "log #1126"
+ },
+ {
+  "frase": "Me de o diagrama unifilar de porto ferreira",
+  "espera": [
+   "diagrama_unifilar"
+  ],
+  "origem": "log #1127"
+ },
+ {
+  "frase": "Me ajude a montar uma O/S no meuplano",
+  "espera": [
+   "manutencao"
+  ],
+  "origem": "log #1135"
+ },
+ {
+  "frase": "Qual a última vez que o tracker C7 F5 de Ibitinga travou?",
+  "espera": [
+   "procurar_consulta"
+  ],
+  "origem": "log #1136"
+ },
+ {
+  "frase": "Qual a última vez que um tracker do C7 de Ibitinga travou?",
+  "espera": [
+   "procurar_consulta"
+  ],
+  "origem": "log #1137"
+ },
+ {
+  "frase": "Teve tracker travado depois de quarta-feira em Ibitinga?",
+  "espera": [
+   "procurar_consulta"
+  ],
+  "origem": "log #1138"
  }
 ]
