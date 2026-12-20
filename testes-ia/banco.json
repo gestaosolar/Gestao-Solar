@@ -5089,5 +5089,33 @@
    "procurar_consulta"
   ],
   "origem": "log #1138"
+ },
+ {
+  "frase": "A tensao de ibirinfa voltou?",
+  "espera": [
+   "reles"
+  ],
+  "origem": "log #1091"
+ },
+ {
+  "frase": "Dados da Estação Solarimétrica de Porto Ferreira em novembro.",
+  "espera": [
+   "excel_estacao"
+  ],
+  "origem": "log #1125"
+ },
+ {
+  "frase": "Algum tracker travado?",
+  "espera": [
+   "procurar_consulta"
+  ],
+  "origem": "log #903"
+ },
+ {
+  "frase": "sobre a OS 2103 , me resume ela e me diga se tem imagens/evidencias do que foi feito",
+  "espera": [
+   "manutencao"
+  ],
+  "origem": "log #1132"
  }
 ]
