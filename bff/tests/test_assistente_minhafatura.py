@@ -518,6 +518,19 @@ async def test_o_comprovante_do_cliente_vai_ao_minhafatura_e_a_frase_de_la_volta
     assert linhas[0].pergunta == "[comprovante]"
 
 
+async def test_o_fecho_da_conversa_depois_do_comprovante_nao_ganha_resposta(db, porta, enviados, monkeypatch):
+    """«Já salvei o contato», «obrigado»: o minhaFatura manda calar; nada sai, nem a IA é chamada, e o log diz que calou
+    (em 20/12/2026 a IA respondeu ao fecho como se o pagamento não tivesse chegado)."""
+    async def _llm(*a, **k):
+        raise AssertionError("o fecho da conversa não vai à IA do bot")
+
+    _turno(db, monkeypatch, _llm)
+    porta.post(f"{BOT}/resposta").respond(200, json={"atende": True, "calar": True})
+    await assistente.atender({"telefone": DE_FORA, "tipo": "text", "texto": "Já salvei o contato", "wamid": "w9", "id": 19})
+    assert enviados == []
+    assert [(x.resultado, x.resposta, x.ferramentas) for x in db.query(RegistroBot).all()] == [("calou", None, "minhafatura_comprovante")]
+
+
 async def test_o_que_nao_e_comprovante_segue_o_fluxo_de_sempre(db, porta, enviados, monkeypatch):
     """`atende: false` (ou o minhaFatura fora do ar): o texto de quem é de fora vai à IA como antes e a foto recebe o
     aviso de sempre. E a foto de quem é da EQUIPE nem chega à porta de lá."""

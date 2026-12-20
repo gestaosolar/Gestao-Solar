@@ -2154,6 +2154,11 @@ async def _atender(evento: dict) -> None:
         # O comprovante de pagamento da locação (minhaFatura, 15/12/2026): a foto/PDF do cliente, a resposta dele à pergunta
         # de lá e o «já paguei». O minhaFatura decide e manda a frase pronta; aqui só se repassa. Só de quem não é da equipe.
         do_mf = await mf.comprovante(db, evento, telefone, user, seguro)
+        if do_mf is not None and not do_mf.get("texto"):
+            # `calar`: o cliente só fechou a conversa («obrigado», «já salvei o contato») logo depois do comprovante, que já
+            # foi agradecido. Sem isto a IA respondia de novo, como se o pagamento não tivesse chegado (20/12/2026).
+            _registrar(db, telefone, user, "calou", pergunta=pergunta, inicio=inicio, em=enviada, ferramentas=["minhafatura_comprovante"])
+            return
         if do_mf is not None:
             botoes = [{"id": str(b["id"]), "titulo": str(b["titulo"])[:20]} for b in (do_mf.get("botoes") or [])][:3]
             saiu = False

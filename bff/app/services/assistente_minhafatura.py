@@ -222,7 +222,7 @@ def _e_cliente(user) -> bool:
 
 async def comprovante(db, evento: dict, telefone: str, user, texto: str) -> dict | None:
     """O comprovante de pagamento da locação e a conversa curta sobre ele (qual conta? o valor é esse? «já paguei»): o
-    minhaFatura decide e manda a frase pronta (`{texto, botoes?}`); aqui só se repassa. None = não é assunto de lá, o
+    minhaFatura decide e manda a frase pronta (`{texto, botoes?}`) ou `{calar: true}` (não responder nada); aqui só se repassa. None = não é assunto de lá, o
     minhaFatura não está ligado ou não respondeu: o turno segue como sempre. Nunca levanta."""
     if not disponivel() or not telefone or not _e_cliente(user):
         return None
@@ -246,7 +246,8 @@ async def comprovante(db, evento: dict, telefone: str, user, texto: str) -> dict
     except Exception:                                      # noqa: BLE001 — o minhaFatura fora nunca derruba o bot
         log.warning("minhafatura: não respondeu sobre o comprovante", exc_info=True)
         return None
-    return r if isinstance(r, dict) and r.get("atende") is True and r.get("texto") else None
+    # `calar`: o minhaFatura atende ficando em silêncio (o «obrigado» do cliente logo depois do comprovante já agradecido)
+    return r if isinstance(r, dict) and r.get("atende") is True and (r.get("texto") or r.get("calar") is True) else None
 
 
 # --------------------------------------------------------------------------- as ferramentas

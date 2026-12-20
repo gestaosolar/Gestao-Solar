@@ -771,7 +771,7 @@ export type RegistroBot = {
   apelido: string | null
   empresa: string | null
   /** `automacao`: o aviso de uma regra que entrou na conversa (não é resposta a uma mensagem). */
-  resultado: 'respondeu' | 'a_conferir' | 'sem_conta' | 'nao_liberado' | 'sem_texto' | 'zerou' | 'atrasada' | 'erro' | 'automacao'
+  resultado: 'respondeu' | 'a_conferir' | 'sem_conta' | 'nao_liberado' | 'sem_texto' | 'zerou' | 'calou' | 'atrasada' | 'erro' | 'automacao'
   ferramentas: string[]
   pergunta: string | null
   resposta: string | null

@@ -25,6 +25,7 @@ const RESULTADO: Record<RegistroBot['resultado'], { tom: Tom; rotulo: string }> 
   nao_liberado: { tom: 'alerta', rotulo: 'Bot não liberado' },
   sem_texto: { tom: 'sem-dados', rotulo: 'Não era texto' },
   zerou: { tom: 'sem-dados', rotulo: 'Conversa zerada' },
+  calou: { tom: 'sem-dados', rotulo: 'Sem resposta (fecho da conversa)' },
   atrasada: { tom: 'alerta', rotulo: 'Chegou atrasada, sem resposta' },
   erro: { tom: 'parado', rotulo: 'Erro' },
   // o aviso de uma regra de oem-gs › Automações que saiu e entrou na conversa (não responde a uma mensagem)
