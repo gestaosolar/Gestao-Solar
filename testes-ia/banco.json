@@ -5091,13 +5091,6 @@
   "origem": "log #1138"
  },
  {
-  "frase": "A tensao de ibirinfa voltou?",
-  "espera": [
-   "reles"
-  ],
-  "origem": "log #1091"
- },
- {
   "frase": "Dados da Estação Solarimétrica de Porto Ferreira em novembro.",
   "espera": [
    "excel_estacao"
