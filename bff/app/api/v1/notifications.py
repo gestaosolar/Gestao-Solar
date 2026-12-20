@@ -26,6 +26,7 @@ from sqlalchemy.orm import Session
 from app.api.v1.billing import _assinaturas_do_usuario
 from app.api.v1.equipamentos import _instante
 from app.api.v1.plants import usinas_do_usuario
+from app.clients import minhafatura
 from app.core.datas import hoje as hoje_na_usina
 from app.core.db import get_db
 from app.core.security import usuario_atual
@@ -273,6 +274,18 @@ async def minhas_notificacoes(
                         em=datetime.combine(f.vencimento, datetime.min.time(), tzinfo=UTC),
                     )
                 )
+
+    # Os avisos do serviço de faturas ao gerente (comprovante recebido, conta da concessionária vencida): os mesmos do
+    # push, guardados lá por 7 dias. O push abre o aplicativo; é aqui que a pessoa acha o que ele dizia.
+    if usuario.entra_no_minhafatura and minhafatura.configurado():
+        try:
+            from app.services.assistente_minhafatura import identidade
+
+            for a in await minhafatura.avisos({"gs": identidade(db, usuario)}):
+                saida.append(NotificacaoOut(id=f"mf-{a['id']}", grupo="acao", tom="alerta", titulo=a["titulo"],
+                                            resumo=a["texto"], em=a["em"]))
+        except Exception:  # noqa: BLE001
+            falhas.append("avisos das faturas")
 
     # Mais recente primeiro; sem data vai para o fim, porque "quando" é o eixo da tela.
     saida.sort(key=lambda n: (n.em is not None, n.em or datetime.min.replace(tzinfo=UTC)), reverse=True)

@@ -64,3 +64,9 @@ async def resposta(corpo: dict[str, Any]) -> dict[str, Any]:
     """Texto ou botão de quem pode ter uma pergunta de lá em aberto (qual conta? o valor é esse?) ou diz «já paguei»:
     `{telefone, gs?, texto?, botao?}` → o mesmo formato. Rápido: roda antes de a IA ser chamada."""
     return await _req("POST", "/api/interno/bot/resposta", corpo, ESPERA_QUEM_S)
+
+
+async def avisos(pessoa: dict[str, Any]) -> list[dict[str, Any]]:
+    """Os avisos da semana ao gerente (os mesmos do push de `/interno/minhafatura/avisar`), guardados lá:
+    `[{id, em, titulo, texto, link, saiu, empresa}]`. Vazio para quem não é gerente lá."""
+    return (await _req("POST", "/api/interno/bot/avisos", pessoa, ESPERA_QUEM_S))["avisos"]

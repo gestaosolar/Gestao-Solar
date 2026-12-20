@@ -924,6 +924,9 @@ MINHAFATURA: list[Rota] = [
     Rota("mf.resposta", "POST", "/api/interno/bot/resposta",
          "A resposta do cliente à pergunta sobre o comprovante (qual conta, o valor) e o «já paguei»", essencial=False, sonda=False,
          nao_sondada_porque="Exige a conversa do cliente e grava no minhaFatura."),
+    Rota("mf.avisos", "POST", "/api/interno/bot/avisos",
+         "Os avisos da semana ao gerente (comprovante recebido, conta vencida) na tela de Notificações do aplicativo",
+         essencial=False, sonda=False, nao_sondada_porque="Exige a pessoa (a conta do GS dela)."),
 ]
 
 
