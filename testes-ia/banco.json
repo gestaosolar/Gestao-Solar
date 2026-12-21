@@ -5110,5 +5110,26 @@
    "manutencao"
   ],
   "origem": "log #1132"
+ },
+ {
+  "frase": "Como que tá a leitura da String 2S2 do inversor 31 de TT?",
+  "espera": [
+   "leituras_usina"
+  ],
+  "origem": "log #861"
+ },
+ {
+  "frase": "depois que a gente mexeu na String do Skid 3, que estava com problema aqui em Tietê, deu certo? Como que está as medições?",
+  "espera": [
+   "leituras_usina"
+  ],
+  "origem": "log #873"
+ },
+ {
+  "frase": "nenhum anexo nas tarefas?",
+  "espera": [
+   "manutencao"
+  ],
+  "origem": "log #1133"
  }
 ]
