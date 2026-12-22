@@ -5131,5 +5131,90 @@
    "manutencao"
   ],
   "origem": "log #1133"
+ },
+ {
+  "frase": "Consegue verificar se a senha do mikrotik de Porto Ferreira foi alterada, por qual terminal e quando?",
+  "espera": [
+   "manutencao"
+  ],
+  "origem": "log #1139",
+  "como": "kewyn"
+ },
+ {
+  "frase": "Me dê o datasheet do transformador de Ibitinga",
+  "espera": [
+   "manutencao"
+  ],
+  "origem": "log #1142",
+  "como": "kewyn"
+ },
+ {
+  "frase": "Onde está a strada? Qual km último abastecimento?",
+  "espera": [
+   "manutencao"
+  ],
+  "origem": "log #1149",
+  "como": "kewyn"
+ },
+ {
+  "frase": "Qual ip do relé proteção de Ibitinga?",
+  "espera": [
+   "manutencao"
+  ],
+  "origem": "log #1094",
+  "como": "kewyn"
+ },
+ {
+  "frase": "A tensao de ibirinfa voltou?",
+  "espera": [
+   "reles"
+  ],
+  "origem": "log #1091"
+ },
+ {
+  "frase": "Religar tiete",
+  "espera": [
+   "reles"
+  ],
+  "origem": "log #1097"
+ },
+ {
+  "frase": "destrave o tracker em ibitinga",
+  "espera": [
+   "usina_helper"
+  ],
+  "origem": "log #1150",
+  "como": "kewyn"
+ },
+ {
+  "frase": "Salve o wiki de programação da SKC do tracker valmont de ibitinga",
+  "espera": [
+   "ensinar_bot"
+  ],
+  "origem": "log #1033"
+ },
+ {
+  "frase": "Salve a senha do Wi-Fi da UFV Tietê: ••••,5",
+  "espera": [
+   "manutencao"
+  ],
+  "origem": "log #1073",
+  "como": "camila.marquezini"
+ },
+ {
+  "frase": "Realizei o pagamento",
+  "espera": [
+   "minhafatura"
+  ],
+  "origem": "log #1146",
+  "como": "studio.games"
+ },
+ {
+  "frase": "[comprovante]",
+  "espera": [
+   "minhafatura_comprovante"
+  ],
+  "origem": "log #1147",
+  "como": "studio.games"
  }
 ]
