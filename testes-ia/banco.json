@@ -5216,5 +5216,122 @@
   ],
   "origem": "log #1147",
   "como": "studio.games"
- }
+ },
+  {
+      "frase": "Consegue emitir o relatório de dezembro de geração de pereiras.",
+      "espera": [
+        "relatorio_pdf"
+      ],
+      "origem": "log #1181"
+    },
+    {
+      "frase": "Me dê o desvio de produção por inversor do relatório de geração de dezembro de pereiras",
+      "espera": [
+        "geracao"
+      ],
+      "origem": "log #1179"
+    },
+    {
+      "frase": "Me dê um gráfico da temperatura de hoje dos três inversores de Pirapózinho, eu quero um gráfico que mostre um dos três.",
+      "espera": [
+        "procurar_consulta",
+        "grafico_de_series"
+      ],
+      "origem": "log #1186"
+    },
+    {
+      "frase": "Me dê um gráfico das temperaturas dos transformadores de Pirapózinho, no mesmo gráfico eu quero que você coloque os três, uma linha para cada transformador de hoje, temperatura de hoje, de Pirapózinho.",
+      "espera": [
+        "procurar_consulta",
+        "grafico_de_series"
+      ],
+      "origem": "log #1187"
+    },
+    {
+      "frase": "Quando caiu a comunicação dos relés de proteção de Ouro Fino?",
+      "espera": [
+        "reles"
+      ],
+      "origem": "log #1160"
+    },
+    {
+      "frase": "Todas combiners de Pereiras tem 11 strings com corrente?",
+      "espera": [
+        "leituras_usina"
+      ],
+      "origem": "log #1183"
+    },
+    {
+      "frase": "Qual string de Ouro Fino deixou de funcionar recentemente?",
+      "espera": [
+        "leituras_usina"
+      ],
+      "origem": "log #1158"
+    },
+    {
+      "frase": "Qual média de preço do litro de gasolina dos últimos abastecimentos?",
+      "espera": [
+        "manutencao"
+      ],
+      "origem": "log #1174"
+    },
+    {
+      "frase": "Veja se voltou comunica aos do relé skid 2 pirapozinho",
+      "espera": [
+        "reles",
+        "usina_helper"
+      ],
+      "origem": "log #1175"
+    },
+    {
+      "frase": "Cadastre  a string parada em eu ja sei, é configuração, e cria a OS para o diogo verificar na segunda feira",
+      "espera": [
+        "marcar_strings",
+        "manutencao"
+      ],
+      "origem": "log #1024"
+    },
+  {
+    "frase": "Qual modelo de câmera de Ibitinga?",
+    "espera": [
+      "cameras"
+    ],
+    "origem": "log #1173"
+  },
+  {
+    "frase": "Qual medidor que não está lendo?",
+    "espera": [
+      "leituras_usina"
+    ],
+    "origem": "log #1176"
+  },
+  {
+    "frase": "Veja se voltou o medidor de fronteira TR-01 de Pirapozinho",
+    "espera": [
+      "leituras_usina",
+      "balanco_energia"
+    ],
+    "origem": "log #1182"
+  },
+  {
+    "frase": "O que é OS 2103?",
+    "espera": [
+      "manutencao"
+    ],
+    "origem": "log #1189"
+  },
+  {
+    "frase": "Qual última OS aberta para Ibitinga? Tem alguma sobre string defeituosa do inversor 4?",
+    "espera": [
+      "manutencao"
+    ],
+    "origem": "log #1190"
+  },
+  {
+    "frase": "qual as credenciais da central de alarme nova de ibitinga pra acesso remoto de configuração?",
+    "espera": [
+      "manutencao"
+    ],
+    "origem": "log #1191"
+  }
 ]
