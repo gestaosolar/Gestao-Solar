@@ -160,7 +160,8 @@ const MENU_EMPRESA: ItemMenu[] = [
  * Mesma regra do menu da empresa: o que não está aqui não existe para ele.
  */
 const MENU_TECNICO: ItemMenu[] = [
-  { para: '/meu-whatsapp', rotulo: 'Meu WhatsApp', icone: MessageCircle },
+  // "Conexões" (o Renan, 24/12/2026): a aba da conexão do WhatsApp, com o guia; o gerente tem o atalho na dele.
+  { para: '/meu-whatsapp', rotulo: 'Conexões', icone: Link2 },
 ]
 
 /** Onde pousa quem entra: a primeira tela que a conta abre, na ordem do menu. */

@@ -31,6 +31,7 @@ import {
   type MeuWhatsapp as Config,
 } from '@/features/api'
 import { mensagemDeErro } from '@/lib/api'
+import { useAuth } from '@/store/auth'
 
 // ── o SDK da Meta ───────────────────────────────────────────────────────────
 
@@ -162,8 +163,87 @@ function quando(iso: string | null | undefined) {
   return new Date(iso).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short', timeZone: 'America/Sao_Paulo' })
 }
 
+/**
+ * O guia da conexão (o Renan, 24/12/2026: "um guia passo a passo dentro da tela"). Só fatos
+ * do fluxo e da caixa pessoal: a privacidade aqui é a do contrato (`docs/CONTRATO_SISTEMAS.md`,
+ * "A caixa pessoal do WhatsApp") e não muda pelo texto. Sem número conectado vem aberto.
+ */
+function Guia({ aberto }: { aberto: boolean }) {
+  return (
+    <details open={aberto} className="text-sm text-rotulo">
+      <summary className="text-forte font-semibold cursor-pointer">
+        Como funciona: passo a passo, o que o sistema vê e como desconectar
+      </summary>
+      <div className="grid gap-4 mt-3">
+        <section>
+          <p className="text-forte font-semibold">1. Antes de começar</p>
+          <ol className="grid gap-1 mt-1 list-decimal pl-5">
+            <li>O WhatsApp Business no celular, atualizado pela loja. O WhatsApp comum (pessoal) não serve.</li>
+            <li>O celular desse número à mão: a Meta pede a confirmação nele.</li>
+            <li>Uma conta do Facebook. Na janela, você escolhe o portfólio empresarial da sua empresa, ou cria um ali mesmo.</li>
+            <li>
+              Uma forma de pagamento na conta do WhatsApp do seu portfólio (Gerenciador de Negócios da Meta ›
+              Pagamentos). A Meta cobra as conversas que a empresa inicia; sem pagamento, essas mensagens não saem.
+            </li>
+          </ol>
+        </section>
+        <section>
+          <p className="text-forte font-semibold">2. Conectar</p>
+          <ol className="grid gap-1 mt-1 list-decimal pl-5">
+            <li>Clique em Conectar. Abre uma janela da Meta: entre com o seu Facebook.</li>
+            <li>Escolha (ou crie) o portfólio da sua empresa.</li>
+            <li>Escolha conectar o WhatsApp Business que você já usa no celular e informe o número.</li>
+            <li>
+              No celular, o WhatsApp Business pede a confirmação e pergunta se você quer compartilhar o histórico
+              das conversas. Compartilhar é opcional.
+            </li>
+            <li>A janela fecha e o número aparece aqui como Conectado.</li>
+          </ol>
+        </section>
+        <section>
+          <p className="text-forte font-semibold">3. O que muda no seu dia a dia</p>
+          <p className="mt-1">
+            Nada no celular: você continua usando o WhatsApp Business normalmente, e as conversas aparecem nos dois
+            lugares. Abra o aplicativo no celular pelo menos a cada 14 dias; parado por mais tempo, a Meta
+            desconecta o número daqui. Conversas em grupo não entram.
+          </p>
+        </section>
+        <section>
+          <p className="text-forte font-semibold">4. O que o sistema passa a ter, e quem vê</p>
+          <ul className="grid gap-1 mt-1 list-disc pl-5">
+            <li>
+              As mensagens novas, recebidas e enviadas (também as que você manda pelo celular), os contatos e, se
+              você aceitou, o histórico recente.
+            </li>
+            <li>
+              <span className="text-forte">Só você vê.</span> Fica guardado cifrado com uma chave sua. Ninguém mais
+              lê: nem o gerente, nem o administrador da empresa, nem a plataforma, nem o bot, nem o conector do
+              Claude.
+            </li>
+            <li>
+              Você usa quando quiser, sempre por escolha sua: publicar uma mensagem ou uma conversa num assunto do
+              help-desk do meuPlano (só aquilo fica visível para quem vê o assunto), ou perguntar ao assistente
+              sobre as suas conversas (a IA lê na hora, só para responder a você, e o texto não fica no registro
+              do bot).
+            </li>
+          </ul>
+        </section>
+        <section>
+          <p className="text-forte font-semibold">5. Desconectar</p>
+          <p className="mt-1">
+            Pelo botão Desconectar no cartão do número, aqui. Desligando pelo WhatsApp Business no celular, o número
+            também sai daqui sozinho. O que já chegou continua guardado, cifrado, só para você.
+          </p>
+        </section>
+      </div>
+    </details>
+  )
+}
+
 export function MeuWhatsapp() {
   const qc = useQueryClient()
+  // O técnico chega pela aba "Conexões" (o Renan, 24/12/2026); o gerente, por "Meu WhatsApp".
+  const tecnico = useAuth((s) => s.escopo) === 'tecnico'
   const eu = useQuery({ queryKey: ['tecnico', 'eu'], queryFn: euTecnico })
   const wa = useQuery({ queryKey: ['tecnico', 'whatsapp'], queryFn: meuWhatsapp })
 
@@ -182,7 +262,10 @@ export function MeuWhatsapp() {
   const conectadas = (wa.data?.contas ?? []).filter((c) => c.estado === 'conectada')
 
   return (
-    <Pagina titulo="Meu WhatsApp" apoio="O número por onde você conversa nos tickets do meuPlano">
+    <Pagina
+      titulo={tecnico ? 'Conexões' : 'Meu WhatsApp'}
+      apoio="O seu WhatsApp Business no Gestão Solar: continua no celular, e só você vê as conversas"
+    >
       {wa.isLoading || eu.isLoading ? (
         <Carregando />
       ) : wa.error ? (
@@ -219,30 +302,8 @@ export function MeuWhatsapp() {
 
           {conectadas.length === 0 ? (
             <Cartao className="p-5">
-              <p className="text-forte font-semibold">Conectar meu WhatsApp Business</p>
-              <ol className="text-sm text-rotulo mt-2 grid gap-1 list-decimal pl-5">
-                <li>Abre uma janela da Meta: entre com o seu Facebook.</li>
-                <li>Escolha a conta e o número do seu WhatsApp Business.</li>
-                <li>
-                  Se o número já está no aplicativo do celular, escolha mantê-lo lá: ele continua
-                  funcionando no celular, e as conversas aparecem nos dois lugares.
-                </li>
-              </ol>
-              <div className="text-sm text-rotulo mt-3 grid gap-1">
-                <p className="text-forte font-semibold">As conversas deste número são só suas</p>
-                <p>
-                  Ficam guardadas cifradas com uma chave sua. O gerente, o administrador da empresa e a
-                  plataforma não leem, por nenhuma tela, aplicativo, bot ou conector.
-                </p>
-                <p>
-                  Só fica público o que você mesmo põe num assunto do help-desk do meuPlano: uma mensagem
-                  que você escolhe, ou a conversa ligada ao assunto enquanto ela estiver ligada.
-                </p>
-                <p>
-                  Quando você pergunta ao assistente sobre as suas conversas, a IA as lê na hora da
-                  pergunta, só para responder a você. O texto não fica no registro do bot.
-                </p>
-              </div>
+              <p className="text-forte font-semibold mb-3">Conectar meu WhatsApp Business</p>
+              <Guia aberto />
               {conectar.error ? <Erro className="mt-3">{mensagemDeErro(conectar.error)}</Erro> : null}
               {conectar.data && !conectar.data.ok ? (
                 <Erro className="mt-3">{conectar.data.detalhe}</Erro>
@@ -257,7 +318,11 @@ export function MeuWhatsapp() {
                 </button>
               </div>
             </Cartao>
-          ) : null}
+          ) : (
+            <Cartao className="p-5">
+              <Guia aberto={false} />
+            </Cartao>
+          )}
         </div>
       )}
     </Pagina>
