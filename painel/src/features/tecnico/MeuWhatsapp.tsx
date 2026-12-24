@@ -186,7 +186,8 @@ function Guia({ aberto }: { aberto: boolean }) {
             </li>
             <li>
               Uma forma de pagamento na conta do WhatsApp do seu portfólio (Gerenciador de Negócios da Meta ›
-              Pagamentos): a Meta cobra algumas mensagens enviadas pela plataforma.
+              Pagamentos), se a Meta pedir. Pelo Gestão Solar hoje nada é cobrado: só se responde dentro das 24 h
+              da última mensagem do contato, e essas a Meta não cobra.
             </li>
           </ol>
         </section>
@@ -220,7 +221,7 @@ function Guia({ aberto }: { aberto: boolean }) {
               o histórico recente.
             </li>
             <li>
-              <span className="text-forte">Só você vê.</span> Fica guardado cifrado com uma chave sua. Ninguém mais
+              <span className="text-forte">Só você vê.</span> Fica guardado cifrado com uma chave só sua, guardada no servidor. Ninguém mais
               lê, por nenhuma tela, aplicativo, bot ou conector: nem o gerente, nem o administrador da empresa, nem a
               plataforma.
             </li>
