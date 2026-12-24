@@ -52,31 +52,30 @@ export function ConexoesDaEmpresa() {
           : 'As contas da sua empresa no meuWatt e no meuPlano, e o seu WhatsApp'
       }
     >
-      {isLoading ? (
-        <Carregando />
-      ) : error ? (
-        <Erro>{mensagemDeErro(error)}</Erro>
-      ) : (
-        <div className="grid gap-3">
-          {/* O WhatsApp pessoal do gerente também se conecta por aqui (o Renan, 24/12/2026): é dele, não da empresa. */}
-          <Cartao className="px-5 py-4">
-            <div className="flex items-start justify-between gap-4 flex-wrap">
-              <div className="min-w-0">
-                <p className="text-forte font-semibold">Meu WhatsApp</p>
-                <p className="text-sm text-rotulo mt-1">
-                  O seu WhatsApp Business, com o passo a passo. É pessoal: continua no celular e só você vê as conversas.
-                </p>
-              </div>
-              <Link to="/meu-whatsapp" className="btn-secundario">
-                Abrir
-              </Link>
+      <div className="grid gap-3">
+        {/* O WhatsApp pessoal do gerente também se conecta por aqui (o Renan, 24/12/2026): é dele, não da empresa,
+            e não depende das contas abaixo, por isso fica fora do carregamento delas. */}
+        <Cartao className="px-5 py-4">
+          <div className="flex items-start justify-between gap-4 flex-wrap">
+            <div className="min-w-0">
+              <p className="text-forte font-semibold">Meu WhatsApp</p>
+              <p className="text-sm text-rotulo mt-1">
+                O seu WhatsApp Business, com o passo a passo. É pessoal: continua no celular e só você vê as conversas.
+              </p>
             </div>
-          </Cartao>
-          {(data ?? []).map((c) => (
-            <Conexao key={c.produto} conexao={c} />
-          ))}
-        </div>
-      )}
+            <Link to="/meu-whatsapp" className="btn-secundario">
+              Abrir
+            </Link>
+          </div>
+        </Cartao>
+        {isLoading ? (
+          <Carregando />
+        ) : error ? (
+          <Erro>{mensagemDeErro(error)}</Erro>
+        ) : (
+          (data ?? []).map((c) => <Conexao key={c.produto} conexao={c} />)
+        )}
+      </div>
     </Pagina>
   )
 }

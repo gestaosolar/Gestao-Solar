@@ -163,6 +163,19 @@ def test_historico_do_celular_entra_so_na_caixa_e_com_a_direcao_certa(db, conta)
     assert "antiga" not in json.dumps(evento.corpo)
 
 
+def test_agenda_do_celular_nao_fica_em_claro_no_evento_cru(db, conta):
+    # `smb_app_state_sync`: a caixa não guarda a agenda, e o evento cru também não pode guardar (lista positiva)
+    corpo = {"entry": [{"changes": [{"field": "smb_app_state_sync", "value": {
+        "messaging_product": "whatsapp", "metadata": {"phone_number_id": PESSOAL},
+        "state_sync": [{"type": "contact", "action": "add",
+                        "contact": {"full_name": "Fornecedor Sigiloso", "phone_number": "5516977776666"}}]}}]}]}
+    evento = recebimento.guardar(db, corpo)
+    recebimento.processar(db, evento)
+    db.refresh(evento)
+    assert "Sigiloso" not in json.dumps(evento.corpo) and "5516977776666" not in json.dumps(evento.corpo)
+    assert evento.corpo["entry"][0]["changes"][0]["value"]["metadata"]["phone_number_id"] == PESSOAL
+
+
 def test_historico_de_numero_que_nao_e_pessoal_e_descartado(db):
     corpo = {"entry": [{"changes": [{"field": "history", "value": {
         "metadata": {"phone_number_id": DO_BOT},

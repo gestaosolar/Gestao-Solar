@@ -180,10 +180,13 @@ function Guia({ aberto }: { aberto: boolean }) {
           <ol className="grid gap-1 mt-1 list-decimal pl-5">
             <li>O WhatsApp Business no celular, atualizado pela loja. O WhatsApp comum (pessoal) não serve.</li>
             <li>O celular desse número à mão: a Meta pede a confirmação nele.</li>
-            <li>Uma conta do Facebook. Na janela, você escolhe o portfólio empresarial da sua empresa, ou cria um ali mesmo.</li>
+            <li>
+              Uma conta do Facebook e um portfólio empresarial SEU (não o da empresa). Se não tiver, a janela cria um
+              ali mesmo. No portfólio da empresa, os administradores dele na Meta mandariam no seu número.
+            </li>
             <li>
               Uma forma de pagamento na conta do WhatsApp do seu portfólio (Gerenciador de Negócios da Meta ›
-              Pagamentos). A Meta cobra as conversas que a empresa inicia; sem pagamento, essas mensagens não saem.
+              Pagamentos): a Meta cobra algumas mensagens enviadas pela plataforma.
             </li>
           </ol>
         </section>
@@ -191,7 +194,7 @@ function Guia({ aberto }: { aberto: boolean }) {
           <p className="text-forte font-semibold">2. Conectar</p>
           <ol className="grid gap-1 mt-1 list-decimal pl-5">
             <li>Clique em Conectar. Abre uma janela da Meta: entre com o seu Facebook.</li>
-            <li>Escolha (ou crie) o portfólio da sua empresa.</li>
+            <li>Escolha (ou crie) o SEU portfólio.</li>
             <li>Escolha conectar o WhatsApp Business que você já usa no celular e informe o número.</li>
             <li>
               No celular, o WhatsApp Business pede a confirmação e pergunta se você quer compartilhar o histórico
@@ -205,26 +208,27 @@ function Guia({ aberto }: { aberto: boolean }) {
           <p className="mt-1">
             Nada no celular: você continua usando o WhatsApp Business normalmente, e as conversas aparecem nos dois
             lugares. Abra o aplicativo no celular pelo menos a cada 14 dias; parado por mais tempo, a Meta
-            desconecta o número daqui. Conversas em grupo não entram.
+            desconecta o número daqui. Conversas em grupo não entram. Pelo sistema, a regra da Meta: você responde
+            até 24 h depois da última mensagem do contato; passado isso, responda pelo celular.
           </p>
         </section>
         <section>
           <p className="text-forte font-semibold">4. O que o sistema passa a ter, e quem vê</p>
           <ul className="grid gap-1 mt-1 list-disc pl-5">
             <li>
-              As mensagens novas, recebidas e enviadas (também as que você manda pelo celular), os contatos e, se
-              você aceitou, o histórico recente.
+              As mensagens novas, recebidas e enviadas (também as que você manda pelo celular) e, se você aceitou,
+              o histórico recente.
             </li>
             <li>
               <span className="text-forte">Só você vê.</span> Fica guardado cifrado com uma chave sua. Ninguém mais
-              lê: nem o gerente, nem o administrador da empresa, nem a plataforma, nem o bot, nem o conector do
-              Claude.
+              lê, por nenhuma tela, aplicativo, bot ou conector: nem o gerente, nem o administrador da empresa, nem a
+              plataforma.
             </li>
             <li>
-              Você usa quando quiser, sempre por escolha sua: publicar uma mensagem ou uma conversa num assunto do
-              help-desk do meuPlano (só aquilo fica visível para quem vê o assunto), ou perguntar ao assistente
-              sobre as suas conversas (a IA lê na hora, só para responder a você, e o texto não fica no registro
-              do bot).
+              Você usa quando quiser, sempre por escolha sua, num assunto do help-desk do meuPlano: salvar uma
+              mensagem, ou ligar uma conversa (entra o que já houve e cada mensagem nova, até você desligar). O que
+              entra no assunto fica visível para quem vê o assunto. Também pode perguntar ao assistente sobre as suas
+              conversas: a IA lê na hora, só para responder a você, e o texto não fica no registro do bot.
             </li>
           </ul>
         </section>
@@ -232,7 +236,8 @@ function Guia({ aberto }: { aberto: boolean }) {
           <p className="text-forte font-semibold">5. Desconectar</p>
           <p className="mt-1">
             Pelo botão Desconectar no cartão do número, aqui. Desligando pelo WhatsApp Business no celular, o número
-            também sai daqui sozinho. O que já chegou continua guardado, cifrado, só para você.
+            também sai daqui sozinho. O texto do que já chegou continua guardado, cifrado, só para você; fotos,
+            vídeos e documentos só se abrem enquanto o número está conectado.
           </p>
         </section>
       </div>
@@ -302,13 +307,9 @@ export function MeuWhatsapp() {
 
           {conectadas.length === 0 ? (
             <Cartao className="p-5">
-              <p className="text-forte font-semibold mb-3">Conectar meu WhatsApp Business</p>
-              <Guia aberto />
-              {conectar.error ? <Erro className="mt-3">{mensagemDeErro(conectar.error)}</Erro> : null}
-              {conectar.data && !conectar.data.ok ? (
-                <Erro className="mt-3">{conectar.data.detalhe}</Erro>
-              ) : null}
-              <div className="flex justify-end mt-4">
+              {/* O botão no alto: o guia aberto é longo, e no celular ele ficaria várias telas abaixo. */}
+              <div className="flex items-center justify-between gap-4 flex-wrap">
+                <p className="text-forte font-semibold">Conectar meu WhatsApp Business</p>
                 <button
                   className="btn-primario"
                   onClick={() => conectar.mutate()}
@@ -316,6 +317,13 @@ export function MeuWhatsapp() {
                 >
                   {conectar.isPending ? 'Conectando…' : 'Conectar'}
                 </button>
+              </div>
+              {conectar.error ? <Erro className="mt-3">{mensagemDeErro(conectar.error)}</Erro> : null}
+              {conectar.data && !conectar.data.ok ? (
+                <Erro className="mt-3">{conectar.data.detalhe}</Erro>
+              ) : null}
+              <div className="mt-4">
+                <Guia aberto />
               </div>
             </Cartao>
           ) : (

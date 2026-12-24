@@ -25,8 +25,9 @@ from gateway.models.conta import Conta
 from gateway.models.mensagem import Mensagem
 
 JANELA = timedelta(hours=24)
-#: o que sai do evento cru da Meta num número pessoal (o resto, metadados e status, fica)
-_PRIVADO = ("messages", "message_echoes", "history", "contacts")
+#: o que FICA no evento cru da Meta num número pessoal; todo o resto sai. Lista positiva (24/12/2026): a de
+#: antes ("messages", "message_echoes", "history", "contacts") deixava a agenda do `smb_app_state_sync` em claro
+_PUBLICO = ("messaging_product", "metadata", "statuses")
 
 
 def donas(db: Session, phone_number_ids: set[str]) -> dict[str, int]:
@@ -70,8 +71,8 @@ def sem_o_privado(corpo: Any, pessoais: set[str]) -> Any:
             valor = change.get("value") if isinstance(change, dict) else None
             meta = valor.get("metadata") if isinstance(valor, dict) else None
             if isinstance(meta, dict) and str(meta.get("phone_number_id") or "") in pessoais:
-                for chave in _PRIVADO:
-                    if chave in valor:
+                for chave in valor:
+                    if chave not in _PUBLICO:
                         valor[chave] = "[caixa pessoal]"
     return novo
 
