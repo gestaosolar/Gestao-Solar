@@ -350,6 +350,13 @@ class MeuWattClient:
         daquela leitura, e a observação; nota e autor só para quem opera a usina lá)."""
         return await self._get(f"/plants/{slug}/readings")
 
+    async def manobras(self, slug: str, inicio: str | None = None, fim: str | None = None) -> dict[str, Any]:
+        """O histórico de manobras da usina (mw-api `helper_audit/manobras.py`): o que o helper comandou (pela tela,
+        pelo bot ou pela automação), com quem, quando, o resultado e o motivo. Manobra em campo, fora do helper, não
+        está lá: o trip e a limpeza dela são o histórico de trips dos relés."""
+        return await self._get(f"/plants/{slug}/manobras",
+                               **{k: v for k, v in (("inicio", inicio), ("fim", fim)) if v})
+
     async def marcar_leitura(self, slug: str, relay_id: int, leitura: str, ja_sei: bool, nota: str | None,
                              vence: str | None = None, equipamento: str = "relay") -> None:
         """O X e a observação de UMA leitura (com o token DA PESSOA: só o papel de operação na usina grava). O PUT

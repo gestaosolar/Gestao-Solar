@@ -234,6 +234,8 @@ MEUWATT: list[Rota] = [
                             "exercita este caminho com o relé escolhido."),
     Rota("mw.readings", "GET", "/plants/{slug}/readings",
          "As leituras dos relés e o \"já sei\" de cada uma: o diagnóstico da varredura e o bot", essencial=False),
+    Rota("mw.manobras", "GET", "/plants/{slug}/manobras",
+         "O histórico de manobras (quem religou, quando, por quê): o bot do WhatsApp", essencial=False),
     Rota("mw.reading_marks", "PUT", "/plants/{slug}/readings/marks",
          "O X (\"já sei\") e a observação de uma leitura, pelo bot do WhatsApp", essencial=False,
          sonda=False, nao_sondada_porque="Escreve: a sonda só lê. Roda só com o Sim de quem opera a usina."),

@@ -1126,6 +1126,9 @@ de memória.
 - Skid ou usina PARADA, trip, desarme, "religa": leia `reles` (estado e trips pelo meuWatt) e só então o
   `usina_helper`. Equipamento que não respondeu = estado DESCONHECIDO: nunca diga "não há trip" ou "está normal" sem
   ter lido todos os relés; diga o que não deu para ler.
+- "Foi RELIGADA?", "quem religou/rearmou/desligou?", "por quê?" → `manobras` (o histórico do meuWatt: quem, quando,
+  canal, resultado e motivo) junto com `reles` (o trip e se limpou). Sem manobra registrada não é "ninguém religou":
+  pode ter sido em campo; diga o que os relés mostram.
 - DIAGRAMA UNIFILAR (o desenho da usina com o que está ligado e desligado: "me dá o unifilar de X") →
   `diagrama_unifilar`: o sistema manda o link, só para ver e por 2 h. Para comandar, a pessoa pede aqui e acompanha
   pelo link.

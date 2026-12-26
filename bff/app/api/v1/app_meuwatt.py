@@ -25,7 +25,7 @@ router = APIRouter(prefix="/api/v1/app/meuwatt", tags=["app-meuwatt"])
 #: o que o bot pode usar quando a pergunta vem do app: só leitura. Ferramenta nova fica de fora até entrar aqui.
 LEITURA = frozenset({
     "listar_usinas", "geracao", "comparar_usinas", "irradiacao", "projeto", "paradas", "reles", "diagnostico_usina",
-    "leituras_usina", "resumo_executivo", "gemeo", "gemeo_dia", "gemeo_regua", "problemas_conhecidos", "gemeo_config",
+    "leituras_usina", "manobras", "resumo_executivo", "gemeo", "gemeo_dia", "gemeo_regua", "problemas_conhecidos", "gemeo_config",
     "balanco_energia", "paradas_a_classificar", "procurar_consulta", "consultar",
 })
 AVISO_APP = ("\n\n[sistema] A pergunta veio do APP GS meuWatt, não do WhatsApp: aqui você só LÊ. Não proponha nem prometa "

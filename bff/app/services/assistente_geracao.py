@@ -1387,6 +1387,34 @@ def _o_rele(reles: list[dict], nome: str | None) -> dict:
     return cands[0]
 
 
+_ACAO_DA_MANOBRA = {"clear_leds": "rearme (limpar bandeirolas)", "reset_bandeirolas": "rearme (limpar bandeirolas)",
+                    "operate_bo": "comando de saída (liga/desliga)", "operate_rl": "comando de saída (liga/desliga)",
+                    "release_rl": "fim do pulso da saída", "pulse_output": "pulso de saída do gateway",
+                    "start": "partida", "stop": "parada", "inicio": "religamento pedido", "lote": "religamento (resultado)",
+                    "ligar": "ligar disjuntor", "parar": "religamento interrompido", "religar": "religou (proteção térmica)",
+                    "desligar": "desligou (proteção térmica)"}
+
+
+async def manobras(ctx: Contexto, a: dict) -> dict:
+    """O histórico de manobras do meuWatt (a trilha do helper): quem religou, rearmou, ligou ou desligou, quando, por
+    qual canal, o resultado e o motivo. O que foi feito em campo, fora do helper, só aparece como trip/limpeza dos relés."""
+    u = _usina(ctx, a.get("usina"))
+    r = await ctx.mw.manobras(u["slug"], a.get("inicio"), a.get("fim"))
+    itens = [{"quando": (datetime.fromisoformat(m["quando"]).astimezone(_TZ).strftime("%d/%m %H:%M:%S")
+                         if m.get("quando") else None), "quem": m.get("quem"), "canal": m.get("canal"),
+              "o_que": _ACAO_DA_MANOBRA.get(m.get("acao"), m.get("acao")),
+              "equipamento": m.get("equipamento") or m.get("alvo"),
+              "deu_certo": {1: True, 0: False}.get(m.get("ok")), "resultado": m.get("resultado"),
+              **({"motivo": m["motivo"]} if m.get("motivo") else {})} for m in r.get("manobras") or []]
+    periodo = _periodo_br(r["inicio"], r["fim"]) if r.get("inicio") and r.get("fim") else None
+    return {"usina": u["nome"], "periodo": periodo, "manobras": itens,
+            "coleta": datetime.now(_TZ).isoformat(),
+            **({"aviso": "lista cortada: peça um período menor"} if r.get("cortado") else {}),
+            "nota": ("Mais recente primeiro. Só o que passou pelo helper (tela, bot ou automação). Sem manobra no "
+                     "período NÃO quer dizer que ninguém religou: pode ter sido em campo. Para isso, `reles` (o trip e "
+                     "se/quando limpou). Diga quem, quando e o motivo; sem motivo registrado, diga que não há.")}
+
+
 async def leituras_usina(ctx: Contexto, a: dict) -> dict:
     """A tela Leituras do meuWatt: o que não está ok e o que alguém marcou "já sei" (a regra é de lá), dos relés de
     proteção e das strings dos inversores."""
@@ -1728,6 +1756,12 @@ FERRAMENTAS = {
         "32, 86…), relé sem comunicação e fase zerada na medição, lê os equipamentos pelo helper e diz a causa provável e "
         "o que fazer. Com `codigo` (ex.: 27, 59N, 86) explica a função de proteção.",
         {"usina": _USINA, "codigo": {"type": "string", "description": "Função ANSI ou condição (27, 59N, NAO_LIGOU)."}})),
+    "manobras": (manobras, _f("manobras", "HISTÓRICO DE MANOBRAS da usina no meuWatt: quem RELIGOU, rearmou, ligou ou "
+        "desligou disjuntor, deu partida ou parada em inversor, comandou tracker — quando, por qual canal (helper, "
+        "WhatsApp, automação), se deu certo e o motivo. Use para \"foi religada?\", \"quem religou?\", \"por quê?\". "
+        "Junto com `reles` (o trip e se limpou), que mostra o que foi feito em campo, fora do helper.",
+        {"usina": _USINA, "inicio": {"type": "string", "description": "AAAA-MM-DD (padrão: 6 dias antes do fim)."},
+         "fim": {"type": "string", "description": "AAAA-MM-DD (padrão: hoje)."}})),
     "leituras_usina": (leituras_usina, _f("leituras_usina", "LEITURAS da tela Leituras do meuWatt: dos relés de proteção "
         "(fase zerada, sem comunicação, sem leitura) e das strings dos inversores (zerada, intermitente, fraca), as que "
         "não estão ok e as que alguém marcou «já sei» com a observação.",
