@@ -699,6 +699,94 @@ class AvisoDeDiagnostico:
     usuario: User
     usina: PlantLink
     achado: Any            # diagnostico.Achado
+    desarme_id: int | None = None   # o desarme do meuWatt (`/religamentos`) do "skid DESARMADO agora"
+
+
+DESARMADO = "skid DESARMADO agora"
+RELIGADO_JANELA = timedelta(days=3)
+
+
+def _iso(v: str | None) -> datetime | None:
+    try:
+        d = datetime.fromisoformat(v) if v else None
+    except ValueError:
+        return None
+    return d if d is None or d.tzinfo else d.replace(tzinfo=UTC)
+
+
+def casar_desarme(itens: list[dict], desde: datetime | None) -> int | None:
+    """O desarme ainda aberto do meuWatt que tem um relé que disparou a até 1 min do trip do achado."""
+    if desde is None:
+        return None
+    desde = desde if desde.tzinfo else desde.replace(tzinfo=UTC)
+    for it in itens:
+        if it.get("situacao") != "desarmado":
+            continue
+        horas = [_iso(r.get("disparou_em")) for r in it.get("reles") or []] + [_iso(it.get("disparou_em"))]
+        if any(h and abs(h - desde) <= timedelta(minutes=1) for h in horas):
+            return it.get("id")
+    return None
+
+
+@dataclass
+class AvisoDeReligado:
+    usuario: User
+    usina: PlantLink
+    item: dict             # o item de `/plants/{slug}/religamentos`, já com situacao == "religado"
+
+    @property
+    def chave(self) -> str:
+        return f"religado:{self.usina.mw_plant_slug}:{self.item['id']}"
+
+    def texto(self) -> tuple[str, str]:
+        hora = hora_brt(self.item["religado_em"])
+        por = self.item.get("religado_por") or {}
+        canal = self.item.get("religado_canal") or por.get("canal")
+        if por.get("quem"):
+            corpo = f"Religado por {por['quem']} às {hora}" + (f" ({canal})" if canal else "")
+        else:
+            corpo = f"Religado no local às {hora} (sem registro de quem)"
+        return f"{self.usina.nome} religada", corpo
+
+    def dados(self) -> dict:
+        slug = self.usina.mw_plant_slug
+        return {"tipo": "religado", "usina_id": self.usina.id, "slug": slug, "desarme_id": self.item["id"],
+                "rota": f"/religamento?slug={slug}&id={self.item['id']}"}
+
+
+async def religados_por_usuario(db: Session) -> list[AvisoDeReligado]:
+    """A volta de cada desarme avisado: só para quem recebeu o push do desarme (chave `desarme:<slug>:<id>`) e ainda
+    tem a permissão, e só com o meuWatt dizendo `situacao == "religado"` (nunca "voltou" sem a prova, 16/11/2026)."""
+    from app.models.permissao import AvisoEnviado
+
+    desde = datetime.now(UTC) - RELIGADO_JANELA
+    pessoas = {p.id: p for p in permissoes.usuarios_com_permissao(db, CATEGORIA, SUBCATEGORIA)}
+    linhas = db.execute(select(AvisoEnviado.user_id, AvisoEnviado.chave).where(
+        AvisoEnviado.chave.like("desarme:%"), AvisoEnviado.enviado_em >= desde)).all()
+    if not linhas:
+        return []
+    ja = set(db.execute(select(AvisoEnviado.user_id, AvisoEnviado.chave).where(
+        AvisoEnviado.chave.like("religado:%"))).all())
+    por_slug: dict[str, dict[int, list[User]]] = {}
+    for uid, chave in linhas:
+        _, slug, did = chave.split(":", 2)
+        if uid in pessoas and (uid, f"religado:{slug}:{did}") not in ja and did.isdigit():
+            por_slug.setdefault(slug, {}).setdefault(int(did), []).append(pessoas[uid])
+    saida: list[AvisoDeReligado] = []
+    for slug, desarmes in por_slug.items():
+        link = db.scalar(select(PlantLink).where(PlantLink.mw_plant_slug == slug))
+        leitor = next((p.id for ps in desarmes.values() for p in ps
+                       if vinculos.obter(db, p.id, Produto.MEUWATT) is not None), None)
+        if link is None or leitor is None:
+            continue
+        try:
+            itens = await vinculos.cliente_meuwatt(db, leitor).religamentos(slug, inicio=desde.date().isoformat())
+        except Exception:  # noqa: BLE001 (meuWatt fora: nada sai, e tenta de novo na próxima volta)
+            continue
+        for it in itens:
+            if it.get("situacao") == "religado" and it.get("religado_em") and it.get("id") in desarmes:
+                saida += [AvisoDeReligado(p, link, it) for p in desarmes[it["id"]]]
+    return saida
 
 
 async def diagnosticos_por_usuario(db: Session) -> list[AvisoDeDiagnostico]:
@@ -750,7 +838,15 @@ async def diagnosticos_por_usuario(db: Session) -> list[AvisoDeDiagnostico]:
             pass
         # TRAVA: "parado" contradito por leitura fresca (relé gerando, helper em Grid-On) nunca sai (02/12/2026).
         novos = um_por_evento([a for a in novos if not a.contradito])
-        saida += [AvisoDeDiagnostico(p, link, a) for a in novos for p in quem if (p.id, a.chave) not in ja]
+        desarme: dict[int, int | None] = {}
+        if any(a.titulo == DESARMADO for a in novos):
+            try:
+                itens = await mw.religamentos(link.mw_plant_slug)
+            except Exception:  # noqa: BLE001 (sem o id o push do desarme sai igual, só sem a volta)
+                itens = []
+            desarme = {id(a): casar_desarme(itens, a.desde) for a in novos if a.titulo == DESARMADO}
+        saida += [AvisoDeDiagnostico(p, link, a, desarme.get(id(a))) for a in novos for p in quem
+                  if (p.id, a.chave) not in ja]
     return saida
 
 

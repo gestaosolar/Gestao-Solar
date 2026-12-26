@@ -357,6 +357,19 @@ class MeuWattClient:
         return await self._get(f"/plants/{slug}/manobras",
                                **{k: v for k, v in (("inicio", inicio), ("fim", fim)) if v})
 
+    async def religamentos(self, slug: str, inicio: str | None = None) -> list[dict[str, Any]]:
+        """Os desarmes da usina e a volta de cada um (mw-api `GET /plants/{slug}/religamentos`, mais novo primeiro).
+        404 = a rota ainda não está no ar: lista vazia, e nenhum "religado" sai (sem prova não se diz que voltou)."""
+        import httpx
+
+        try:
+            r = await self._get(f"/plants/{slug}/religamentos", inicio=inicio)
+        except httpx.HTTPStatusError as exc:
+            if exc.response.status_code == 404:
+                return []
+            raise
+        return r if isinstance(r, list) else (r.get("itens") or r.get("religamentos") or [])
+
     async def marcar_leitura(self, slug: str, relay_id: int, leitura: str, ja_sei: bool, nota: str | None,
                              vence: str | None = None, equipamento: str = "relay") -> None:
         """O X e a observação de UMA leitura (com o token DA PESSOA: só o papel de operação na usina grava). O PUT

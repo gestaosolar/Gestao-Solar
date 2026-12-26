@@ -80,6 +80,7 @@ async def disparar(db: Session, simular: bool = False, imediatas: frozenset[str]
     await _trackers(db, simular, saida)
     await _strings(db, simular, saida)
     await _diagnosticos(db, simular, saida)
+    await _religados(db, simular, saida)
     return saida
 
 
@@ -274,6 +275,7 @@ async def _diagnosticos(db: Session, simular: bool, saida: DisparoOut) -> None:
 
     candidatos = await avisos.diagnosticos_por_usuario(db)
     saida.candidatos += len(candidatos)
+    marcados: set[tuple[int, str]] = set()
     for c in candidatos:
         a, pessoa = c.achado, c.usuario
         # A trava de horário (o dono, 02/12/2026 18:56: três "skid DESARMADO agora" com os trips das 09:29–09:54):
@@ -291,8 +293,15 @@ async def _diagnosticos(db: Session, simular: bool, saida: DisparoOut) -> None:
             continue
         if tokens:
             titulo, corpo = a.push()
-            resultado = await push.enviar(tokens, titulo, corpo, {"tipo": "diagnostico", "usina_id": c.usina.id},
-                                          evento_em=a.evento_em)
+            dados = {"tipo": "diagnostico", "usina_id": c.usina.id}
+            if a.titulo == avisos.DESARMADO:
+                slug = c.usina.mw_plant_slug
+                dados = {"tipo": "desarme", "usina_id": c.usina.id, "slug": slug, "desarme_id": c.desarme_id,
+                         "rota": f"/hp?aba=religar&slug={slug}"}
+                # a trava da volta: quem recebeu este push recebe o "religado" (uma vez por desarme)
+                if c.desarme_id is not None and (pessoa.id, f"desarme:{slug}:{c.desarme_id}") not in marcados:
+                    marcados.add((pessoa.id, f"desarme:{slug}:{c.desarme_id}"))
+            resultado = await push.enviar(tokens, titulo, corpo, dados, evento_em=a.evento_em)
             saida.enviados += resultado.enviados
             saida.erros.extend(resultado.erros)
             for token in resultado.invalidos:
@@ -311,5 +320,39 @@ async def _diagnosticos(db: Session, simular: bool, saida: DisparoOut) -> None:
                                       status="falhou" if erro else "enviada", status_em=datetime.now(UTC), erro=erro))
             saida.enviados += erro is None
         db.add(AvisoEnviado(user_id=pessoa.id, chave=a.chave))
+    if marcados:
+        ja = set(db.execute(select(AvisoEnviado.user_id, AvisoEnviado.chave).where(
+            AvisoEnviado.chave.in_([k for _, k in marcados]))).all())
+        for uid, k in marcados - ja:
+            db.add(AvisoEnviado(user_id=uid, chave=k))
+    if not simular:
+        db.commit()
+
+
+async def _religados(db: Session, simular: bool, saida: DisparoOut) -> None:
+    """A volta do desarme (`avisos.religados_por_usuario`): um toque por pessoa e por desarme, só com o meuWatt
+    dizendo "religado"."""
+    candidatos = await avisos.religados_por_usuario(db)
+    saida.candidatos += len(candidatos)
+    for c in candidatos:
+        if trava_de_horario.barrada(c.item["religado_em"], f"religado {c.usina.nome}", c.usuario.apelido):
+            saida.barrados += 1
+            if not simular:                       # notícia velha não volta a cada rodada
+                db.add(AvisoEnviado(user_id=c.usuario.id, chave=c.chave))
+            continue
+        tokens = avisos.tokens_do_usuario(db, c.usuario)
+        if not tokens:
+            saida.sem_destino += 1
+            continue
+        if simular:
+            saida.enviados += 1
+            continue
+        resultado = await push.enviar(tokens, *c.texto(), c.dados(), evento_em=c.item["religado_em"])
+        saida.enviados += resultado.enviados
+        saida.erros.extend(resultado.erros)
+        db.add(AvisoEnviado(user_id=c.usuario.id, chave=c.chave))
+        for token in resultado.invalidos:
+            db.execute(Dispositivo.__table__.delete().where(Dispositivo.token == token))
+        saida.dispositivos_removidos += len(resultado.invalidos)
     if not simular:
         db.commit()
