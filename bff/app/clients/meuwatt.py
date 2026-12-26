@@ -366,6 +366,11 @@ class MeuWattClient:
             "equipment": equipamento, "equipment_id": int(relay_id), "reading": leitura, "ignored": ja_sei,
             "note": nota, "expires_at": vence})
 
+    async def perda_strings(self, slug: str) -> dict[str, Any]:
+        """A perda das strings paradas do mês e as paradas de string em curso (`open_stops`, cada uma com `stop_id`,
+        `since`, `inverter`, `tag` e `loss_kwh` desde o início; mw-api 26/12/2026)."""
+        return await self._get(f"/plants/{slug}/strings/losses")
+
     async def trackers_travamentos(self, slug: str, inicio: str, fim: str) -> dict[str, Any]:
         """Os travamentos dos trackers nos dias [inicio, fim] (BRT), mais os abertos: `{travados, pendentes,
         incidents[]}`, cada um com `situacao` (travado | automatico | helper_manual | pendente | classificado |

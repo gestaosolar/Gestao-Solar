@@ -78,6 +78,7 @@ async def disparar(db: Session, simular: bool = False, imediatas: frozenset[str]
     await _paradas(db, simular, saida, imediatas)
     await _sem_comunicacao(db, simular, saida)
     await _trackers(db, simular, saida)
+    await _strings(db, simular, saida)
     await _diagnosticos(db, simular, saida)
     return saida
 
@@ -220,6 +221,37 @@ async def _trackers(db: Session, simular: bool, saida: DisparoOut) -> None:
         resultado = await push.enviar(tokens, aviso.titulo, aviso.corpo,
                                       {"tipo": avisos.SUBCATEGORIA_TRACKER, "usina_id": aviso.usina.id},
                                       evento_em=aviso.evento_em)
+        saida.enviados += resultado.enviados
+        saida.erros.extend(resultado.erros)
+        db.add(AvisoEnviado(user_id=aviso.usuario.id, chave=aviso.chave))
+        for token in resultado.invalidos:
+            db.execute(Dispositivo.__table__.delete().where(Dispositivo.token == token))
+        saida.dispositivos_removidos += len(resultado.invalidos)
+    if not simular:
+        db.commit()
+
+
+async def _strings(db: Session, simular: bool, saida: DisparoOut) -> None:
+    """String parada (`avisos.strings_por_usuario`): um toque por pessoa e por parada, com a trava de repetição de
+    sempre (`AvisoEnviado`, a chave leva o início da parada)."""
+    candidatos = await avisos.strings_por_usuario(db)
+    saida.candidatos += len(candidatos)
+    ja = set(db.execute(select(AvisoEnviado.user_id, AvisoEnviado.chave).where(
+        AvisoEnviado.chave.in_([c.chave for c in candidatos]))).all()) if candidatos else set()
+    novos = [c for c in candidatos if (c.usuario.id, c.chave) not in ja]
+    saida.repetidos += len(candidatos) - len(novos)
+    for aviso in novos:
+        if trava_de_horario.barrada(aviso.evento_em, "aviso de string parada", aviso.usuario.apelido):
+            saida.barrados += 1
+            continue
+        tokens = avisos.tokens_do_usuario(db, aviso.usuario)
+        if not tokens:
+            saida.sem_destino += 1
+            continue
+        if simular:
+            saida.enviados += 1
+            continue
+        resultado = await push.enviar(tokens, aviso.titulo, aviso.corpo, aviso.dados, evento_em=aviso.evento_em)
         saida.enviados += resultado.enviados
         saida.erros.extend(resultado.erros)
         db.add(AvisoEnviado(user_id=aviso.usuario.id, chave=aviso.chave))

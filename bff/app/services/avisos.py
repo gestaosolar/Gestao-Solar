@@ -580,6 +580,75 @@ async def trackers_por_usuario(db: Session) -> list[AvisoDeTracker]:
             for p in pessoas for link in escopos[p.id] for c, t, b, d, q in da_usina.get(link.id, [])]
 
 
+# ── string parada ───────────────────────────────────────────────────────────────────────────
+#
+# O dono, 26/12/2026: "se uma string para zero e as demais não, então não é sol, é parada". O meuWatt julga (Detector
+# de Strings: sem corrente com o inversor gerando e as irmãs com corrente, ≥ 45 min; rodadas das 9h, 12h e 21h) e
+# manda as paradas de string em curso com a perda desde o início. Vai a quem tem o aviso de parada, uma vez por parada.
+
+
+@dataclass
+class AvisoDeString:
+    usuario: User
+    usina: PlantLink
+    chave: str
+    titulo: str
+    corpo: str
+    dados: dict[str, Any]
+    evento_em: datetime | None = None
+
+
+def avisos_de_string(usina_id: int, nome: str, slug: str, perdas: Any,
+                     agora: datetime | None = None) -> list[tuple[str, str, str, dict[str, Any], datetime | None]]:
+    """(chave, título, corpo, dados do push, hora do evento) das strings paradas AGORA de uma usina, pela leitura do
+    meuWatt (`strings/losses`). Parada que começou há mais de `JANELA_HORAS` é histórico, não notícia. A hora do evento
+    (trava de horário) é a última vez que o meuWatt a viu parada (`last_seen_at`): o detector confirma às 9h, 12h e 21h,
+    e a parada das 7h confirmada às 9h ainda é notícia. Puro."""
+    agora = agora or datetime.now(UTC)
+    saida = []
+    paradas = perdas.get("open_stops") if isinstance(perdas, dict) else None
+    for s in paradas or []:
+        if not isinstance(s, dict) or not s.get("stop_id"):
+            continue
+        inicio = _instante(s.get("since"))
+        if inicio is None or agora - inicio > timedelta(hours=JANELA_HORAS):
+            continue
+        kwh = s.get("loss_kwh")
+        perda = (f" Perda até agora: {_kwh(float(kwh))}." if isinstance(kwh, (int, float))
+                 else " Perda ainda sem conta (sem leitura fechada).")
+        inversor = s.get("inverter") or f"Inversor {s.get('inverter_id')}"
+        corpo = (f"{inversor} · string {s.get('tag') or s.get('string_number')} sem corrente desde "
+                 f"{hora_brt(s.get('since'))}, com o inversor gerando e as outras strings com corrente.{perda}")
+        saida.append((f"{usina_id}:string:{s['stop_id']}", f"{nome} · string parada", corpo,
+                      {"tipo": "string_parada", "usina_id": usina_id, "rota": f"/mw/usina?slug={slug}"},
+                      _instante(s.get("last_seen_at"))))
+    return saida
+
+
+async def strings_por_usuario(db: Session) -> list[AvisoDeString]:
+    """Os avisos de string parada que cabem agora, um por (pessoa, parada), para quem tem o aviso de parada. Cada usina
+    é lida uma vez, com o token de alguém que a enxerga."""
+    pessoas = permissoes.usuarios_com_permissao(db, CATEGORIA, SUBCATEGORIA)
+    escopos = {p.id: [u for u in usinas_do_usuario(db, p) if u.mw_plant_slug] for p in pessoas}
+    leitor_da_usina = _leitores(db, pessoas, escopos)
+    alvos = {u.id: u for lista in escopos.values() for u in lista}
+    clientes: dict[int, Any] = {}
+    da_usina: dict[int, list] = {}
+    for link in alvos.values():
+        dono = leitor_da_usina.get(link.id)
+        if dono is None:
+            continue
+        try:
+            if dono not in clientes:
+                clientes[dono] = vinculos.cliente_meuwatt(db, dono)
+            perdas = await clientes[dono].perda_strings(link.mw_plant_slug)
+        except Exception:  # noqa: BLE001 (meuWatt fora: sem aviso, nunca "nenhuma string parada")
+            continue
+        da_usina[link.id] = avisos_de_string(link.id, link.nome, link.mw_plant_slug, perdas)
+    return [AvisoDeString(usuario=p, usina=link, chave=c, titulo=t, corpo=b, dados=d, evento_em=q)
+            for p in pessoas for link in escopos[p.id] for c, t, b, d, q in da_usina.get(link.id, [])]
+
+
 # ── diagnóstico: a CAUSA do que parou (a matriz de trips) ───────────────────────────────────────────────────────────
 #
 # O dono, 13/11/2026 (Pirapozinho: 47 e 27 de madrugada, oito inversores sem ligar, e o aviso das 07:28 dizia só
