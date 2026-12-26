@@ -5333,5 +5333,93 @@
       "manutencao"
     ],
     "origem": "log #1191"
+  },
+  {
+    "frase": "Tem usina desligada?",
+    "espera": [
+      "reles",
+      "diagnostico_usina",
+      "paradas"
+    ],
+    "origem": "log #1204"
+  },
+  {
+    "frase": "Teve trip hoje?",
+    "espera": [
+      "reles"
+    ],
+    "origem": "log #1215"
+  },
+  {
+    "frase": "Porto ferreira esta ligada?",
+    "espera": [
+      "reles",
+      "diagnostico_usina"
+    ],
+    "origem": "log #1214"
+  },
+  {
+    "frase": "Qual a tensao mt de tiete",
+    "espera": [
+      "reles",
+      "usina_helper"
+    ],
+    "origem": "log #1210"
+  },
+  {
+    "frase": "Religue tiete",
+    "espera": [
+      "reles",
+      "usina_helper",
+      "usina_helper_catalogo"
+    ],
+    "origem": "log #1206"
+  },
+  {
+    "frase": "Alguem religou ontem?",
+    "espera": [
+      "manobras",
+      "reles"
+    ],
+    "origem": "log #1216"
+  },
+  {
+    "frase": "Em quanto aumentou a produtividade dos inversores de Arealva após a semana do dia 18/12?",
+    "espera": [
+      "geracao"
+    ],
+    "origem": "log #1203"
+  },
+  {
+    "frase": "você tem acesso a algum compendium de arquivos ou uma especie de drive? gostaria de saber se consegue encontrar pra mim o arquivo de mapa das strings de pirapozinho.",
+    "espera": [
+      "manutencao"
+    ],
+    "origem": "log #1131"
+  },
+  {
+    "frase": "Anote no meu plano a credencial pppoe da ont do provedor de internet de fibra óptica totalvia\nLogin: ••••\nSenha: ••••",
+    "espera": [
+      "manutencao"
+    ],
+    "origem": "log #1162"
+  },
+  {
+    "frase": "Como está o monitoramento agora?",
+    "espera": [
+      "geracao",
+      "paradas",
+      "comparar_usinas"
+    ],
+    "origem": "log #1130"
+  },
+  {
+    "frase": "Porque ontem o desempenho do inversor 2 de Ibitinga foi abaixo dos demais? Ele começou mais tarde e parou mais cedo, teve alguma falta de dados, algum trackers travado ou que foi mais afetado pelo vento, todas as 16 strings funcionaram?",
+    "espera": [
+      "geracao",
+      "gemeo_dia",
+      "paradas"
+    ],
+    "origem": "log #1197"
   }
 ]
