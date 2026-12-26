@@ -53,6 +53,7 @@ async def enviar(
     dados: dict[str, Any] | None = None,
     *,
     evento_em: datetime | str | None,
+    categoria: str | None = None,
 ) -> Resultado:
     """Entrega a mesma mensagem a vários aparelhos.
 
@@ -83,6 +84,8 @@ async def enviar(
             "priority": "high",
             "sound": "default",
             "channelId": "paradas",
+            # a categoria com o botão "Reconhecer" (app GS meuWatt, `services/insistencia.py`)
+            **({"categoryId": categoria} if categoria else {}),
         }
         for t in tokens
     ]

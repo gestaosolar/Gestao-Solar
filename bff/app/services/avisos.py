@@ -620,7 +620,8 @@ def avisos_de_string(usina_id: int, nome: str, slug: str, perdas: Any,
         corpo = (f"{inversor} · string {s.get('tag') or s.get('string_number')} sem corrente desde "
                  f"{hora_brt(s.get('since'))}, com o inversor gerando e as outras strings com corrente.{perda}")
         saida.append((f"{usina_id}:string:{s['stop_id']}", f"{nome} · string parada", corpo,
-                      {"tipo": "string_parada", "usina_id": usina_id, "rota": f"/mw/usina?slug={slug}"},
+                      {"tipo": "string_parada", "usina_id": usina_id, "rota": f"/mw/usina?slug={slug}",
+                       "aviso": f"{usina_id}:string:{s['stop_id']}"},
                       _instante(s.get("last_seen_at"))))
     return saida
 
@@ -930,8 +931,17 @@ def texto_do_grupo(grupo: list[AvisoDeParada]) -> tuple[str, str, dict[str, Any]
             # quais são os outros, que é a pergunta de quem acabou de ser avisado.
             "equipamento_id": primeiro.equipamento_id if n == 1 else "",
             "quantidade": n,
+            # o app GS meuWatt: o toque abre o inversor (ou as paradas) e o "Reconhecer" para a repetição de 30 min
+            **({"rota": rota_da_parada(primeiro) if n == 1 else "/mw/paradas",
+                "aviso": primeiro.chave if n == 1 else ""} if usina.mw_plant_slug else {}),
         },
     )
+
+
+def rota_da_parada(aviso: AvisoDeParada) -> str:
+    from urllib.parse import quote
+
+    return f"/mw/inversor?slug={aviso.usina.mw_plant_slug}&nome={quote(aviso.inversor)}"
 
 
 def _kwh(total: float) -> str:

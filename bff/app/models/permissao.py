@@ -110,3 +110,29 @@ class AvisoEnviado(Base):
         DateTime(timezone=True), server_default=func.now()
     )
 
+
+
+class AvisoInsistente(Base):
+    """Um aviso que o app GS meuWatt repete a cada 30 min até a pessoa reconhecer ou a falha acabar (o dono,
+    26/12/2026: "até eu não reconhecer a falha, quero receber push a cada 30 minutos"). `services/insistencia.py`."""
+
+    __tablename__ = "gs_avisos_insistentes"
+    __table_args__ = (UniqueConstraint("user_id", "chave", name="uq_gs_aviso_insistente"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("gs_users.id", ondelete="CASCADE"), index=True)
+    chave: Mapped[str] = mapped_column(String(160))
+    #: parada (inversor) · desarme · string
+    tipo: Mapped[str] = mapped_column(String(20))
+    slug: Mapped[str] = mapped_column(String(120))
+    #: o que se confere no meuWatt: `slot-N|down_since` · o id do desarme · o `stop_id` da string
+    ref: Mapped[str] = mapped_column(String(160))
+    titulo: Mapped[str] = mapped_column(String(200))
+    rota: Mapped[str | None] = mapped_column(String(300), nullable=True)
+    desde: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    ultimo_em: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    vezes: Mapped[int] = mapped_column(default=0)
+    reconhecido_em: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    reconhecido_por: Mapped[int | None] = mapped_column(ForeignKey("gs_users.id", ondelete="SET NULL"), nullable=True)
+    #: a falha acabou (conferido no meuWatt): religado, inversor sem parada, string com corrente
+    encerrado_em: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)

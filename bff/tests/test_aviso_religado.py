@@ -104,5 +104,5 @@ async def test_desarme_leva_rota_e_grava_a_trava_da_volta(db, cenario, monkeypat
     monkeypatch.setattr(avisos, "na_janela_do_whatsapp", lambda db_, u: False)
     await rota_avisos._diagnosticos(db, False, rota_avisos.DisparoOut())
     assert enviados[0][2] == {"tipo": "desarme", "usina_id": 3, "slug": "tiete", "desarme_id": 7,
-                              "rota": "/hp?aba=religar&slug=tiete"}
+                              "rota": "/hp?aba=religar&slug=tiete", "aviso": "desarme:tiete:7"}
     assert db.query(AvisoEnviado).filter_by(user_id=p.id, chave="desarme:tiete:7").count() == 1

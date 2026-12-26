@@ -63,7 +63,8 @@ async def _quem(token: str) -> str:
     return str(r.json()["id"])
 
 
-def pessoa(db: Session, mw_id: str) -> User:
+def conta(db: Session, mw_id: str) -> User:
+    """A conta daqui desta pessoa do meuWatt (sem exigir a IA liberada)."""
     us = db.scalars(select(User).join(VinculoProduto, VinculoProduto.gs_user_id == User.id).where(
         VinculoProduto.produto == "meuwatt", VinculoProduto.usuario_remoto_id == mw_id)).all()
     if len(us) != 1:          # nenhuma ou mais de uma conta daqui com o mesmo meuWatt: não se adivinha quem é
@@ -72,6 +73,11 @@ def pessoa(db: Session, mw_id: str) -> User:
     if not u.ativo:
         raise HTTPException(403, "Esta conta do Gestão Solar está desativada.")
     _empresa_ativa(db, u)
+    return u
+
+
+def pessoa(db: Session, mw_id: str) -> User:
+    u = conta(db, mw_id)
     if "bot_meuwatt" not in u.bot_ativo:
         raise HTTPException(403, "A IA não está liberada para a sua conta. Peça ao gerente no Gestão Solar "
                                  "(Bot do WhatsApp › meuWatt).")
@@ -109,3 +115,43 @@ async def perguntar(corpo: Pergunta, authorization: str = Header(""), db: Sessio
                           ferramentas=["app", *(f.get("ferramenta", "") for f in ctx.fontes if isinstance(f, dict))],
                           inicio=inicio)
     return {"resposta": texto, "fonte": fonte or None}
+
+
+async def _da_sessao(db: Session, authorization: str) -> User:
+    if not authorization.lower().startswith("bearer ") or len(authorization) > 4096:
+        raise HTTPException(401, "Entre no app de novo.")
+    return conta(db, await _quem(authorization[7:].strip()))
+
+
+class Aparelho(BaseModel):
+    token: str = Field(min_length=10, max_length=255)
+    plataforma: str | None = Field(default=None, max_length=16)
+    versao_app: str | None = Field(default=None, max_length=32)
+
+
+@router.post("/dispositivo", status_code=204)
+async def dispositivo(corpo: Aparelho, authorization: str = Header(""), db: Session = Depends(get_db)) -> None:
+    """Registra o celular para os avisos com a sessão do MEUWATT (26/12/2026: o registro só existia na entrada, com a
+    sessão do GS, e o app atualizado sem sair e entrar nunca se registrou: o Inv 21 de Ouro Fino não chegou nele)."""
+    from app.api.v1.permissoes import DispositivoIn, registrar_dispositivo
+
+    u = await _da_sessao(db, authorization)
+    registrar_dispositivo(DispositivoIn(token=corpo.token, plataforma=corpo.plataforma,
+                                        versao_app=corpo.versao_app or "meuwatt"), db, u)
+
+
+class Reconhecimento(BaseModel):
+    aviso: str = Field(min_length=1, max_length=160)
+
+
+@router.post("/reconhecer")
+async def reconhecer(corpo: Reconhecimento, authorization: str = Header(""), db: Session = Depends(get_db)):
+    """A pessoa reconheceu o aviso no app: para a repetição de 30 min dela (`services/insistencia.py`)."""
+    from app.services import insistencia
+
+    u = await _da_sessao(db, authorization)
+    lista = await insistencia.reconhecer(db, u.id, corpo.aviso)
+    if not lista:
+        raise HTTPException(404, "Esse aviso não está mais repetindo.")
+    return {"reconhecidos": len(lista), "titulos": [a.titulo for a in lista],
+            "reconhecido_em": max(a.reconhecido_em for a in lista).isoformat()}

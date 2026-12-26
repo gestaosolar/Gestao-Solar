@@ -23,7 +23,8 @@ def test_aviso_com_inversor_string_desde_perda_e_rota():
     assert chave == "9:string:21:5:2026-12-26T10:15:00+00:00"
     assert titulo == "Pereiras · string parada"
     assert corpo.startswith("INV21 · string 1S05 sem corrente desde ") and "Perda até agora: 12 kWh." in corpo
-    assert dados == {"tipo": "string_parada", "usina_id": 9, "rota": "/mw/usina?slug=pereiras"}
+    assert dados == {"tipo": "string_parada", "usina_id": 9, "rota": "/mw/usina?slug=pereiras",
+                     "aviso": chave}
     assert evento is not None and AGORA - evento < timedelta(minutes=20)   # a última vez vista parada, não o início
 
 

@@ -23,7 +23,7 @@ from sqlalchemy.orm import Session
 
 from app.core.db import get_db
 from app.models.permissao import AvisoEnviado, Dispositivo
-from app.services import avisos, push, trava_de_horario
+from app.services import avisos, insistencia, push, trava_de_horario
 
 router = APIRouter(prefix="/api/v1/interno", tags=["interno · avisos"])
 
@@ -81,6 +81,12 @@ async def disparar(db: Session, simular: bool = False, imediatas: frozenset[str]
     await _strings(db, simular, saida)
     await _diagnosticos(db, simular, saida)
     await _religados(db, simular, saida)
+    try:   # a repetição de 30 min do app GS meuWatt; falhar aqui não cala os avisos acima
+        saida.enviados += await insistencia.repetir(db, simular)
+    except Exception:  # noqa: BLE001
+        import logging
+        logging.getLogger(__name__).exception("insistência: a volta falhou")
+        db.rollback()
     return saida
 
 
@@ -156,6 +162,11 @@ async def _paradas(db: Session, simular: bool, saida: DisparoOut, imediatas: fro
         # não se deve avisar de novo.
         for aviso in grupo:
             db.add(AvisoEnviado(user_id=pessoa.id, chave=aviso.chave))
+            if aviso.usina.mw_plant_slug and aviso.equipamento_id:   # repete a cada 30 min até reconhecer
+                insistencia.abrir(db, pessoa.id, aviso.chave, "parada", aviso.usina.mw_plant_slug,
+                                  f"{aviso.equipamento_id}|{aviso.chave.split(':', 2)[2]}",   # a chave: usina:slot:down_since
+                                  f"{aviso.usina.nome} · {aviso.inversor}", avisos.rota_da_parada(aviso),
+                                  trava_de_horario.instante(aviso.evento_em))
 
     if not simular:
         for token in mortos:
@@ -256,6 +267,9 @@ async def _strings(db: Session, simular: bool, saida: DisparoOut) -> None:
         saida.enviados += resultado.enviados
         saida.erros.extend(resultado.erros)
         db.add(AvisoEnviado(user_id=aviso.usuario.id, chave=aviso.chave))
+        insistencia.abrir(db, aviso.usuario.id, aviso.chave, "string", aviso.usina.mw_plant_slug,
+                          aviso.chave.rsplit(":string:", 1)[-1], aviso.titulo, aviso.dados.get("rota"),
+                          trava_de_horario.instante(aviso.evento_em))
         for token in resultado.invalidos:
             db.execute(Dispositivo.__table__.delete().where(Dispositivo.token == token))
         saida.dispositivos_removidos += len(resultado.invalidos)
@@ -301,6 +315,11 @@ async def _diagnosticos(db: Session, simular: bool, saida: DisparoOut) -> None:
                 # a trava da volta: quem recebeu este push recebe o "religado" (uma vez por desarme)
                 if c.desarme_id is not None and (pessoa.id, f"desarme:{slug}:{c.desarme_id}") not in marcados:
                     marcados.add((pessoa.id, f"desarme:{slug}:{c.desarme_id}"))
+                if c.desarme_id is not None:   # repete a cada 30 min até reconhecer ou religar
+                    dados["aviso"] = f"desarme:{slug}:{c.desarme_id}"
+                    insistencia.abrir(db, pessoa.id, dados["aviso"], "desarme", slug, str(c.desarme_id),
+                                      titulo, f"/religamento?slug={slug}&id={c.desarme_id}",
+                                      trava_de_horario.instante(a.evento_em))
             resultado = await push.enviar(tokens, titulo, corpo, dados, evento_em=a.evento_em)
             saida.enviados += resultado.enviados
             saida.erros.extend(resultado.erros)
