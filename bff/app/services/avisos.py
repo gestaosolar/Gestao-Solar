@@ -744,7 +744,9 @@ class AvisoDeReligado:
         hora = hora_brt(self.item["religado_em"])
         por = self.item.get("religado_por") or {}
         canal = self.item.get("religado_canal") or por.get("canal")
-        if por.get("quem"):
+        if (canal or "").startswith("automação"):  # a automação aprovada (Central do helper), não uma pessoa
+            corpo = f"Religado pela automação do sistema às {hora}"
+        elif por.get("quem"):
             corpo = f"Religado por {por['quem']} às {hora}" + (f" ({canal})" if canal else "")
         else:
             corpo = f"Religado no local às {hora} (sem registro de quem)"

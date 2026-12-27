@@ -106,3 +106,14 @@ async def test_desarme_leva_rota_e_grava_a_trava_da_volta(db, cenario, monkeypat
     assert enviados[0][2] == {"tipo": "desarme", "usina_id": 3, "slug": "tiete", "desarme_id": 7,
                               "rota": "/hp?aba=religar&slug=tiete", "aviso": "desarme:tiete:7"}
     assert db.query(AvisoEnviado).filter_by(user_id=p.id, chave="desarme:tiete:7").count() == 1
+
+
+async def test_religado_pela_automacao(db, cenario):
+    """27/12, Tietê: a Central do helper religou e o push dizia "sem registro de quem"."""
+    p, tiete, mw, enviados = cenario
+    db.add(AvisoEnviado(user_id=p.id, chave="desarme:tiete:7"))
+    db.commit()
+    mw.itens = [{"id": 7, "situacao": "religado", "religado_em": _iso(5), "religado_canal": "automação do helper",
+                 "religado_por": {"quem": "monitor-rede@meuwatt.com.br", "canal": "automação do helper"}}]
+    await rota_avisos._religados(db, False, rota_avisos.DisparoOut())
+    assert enviados[0][1].startswith("Religado pela automação do sistema às ")
