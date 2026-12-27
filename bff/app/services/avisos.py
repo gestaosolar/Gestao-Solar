@@ -16,6 +16,7 @@ de "já avisei sobre esta parada" fica no chamador, que é quem sabe a janela de
 tempo — e é por isso que `paradas_por_usuario` devolve a chave de cada parada.
 """
 
+import zlib
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from typing import Any
@@ -28,7 +29,7 @@ from app.models.integracao import Produto
 from app.models.permissao import Dispositivo
 from app.models.plant import PlantLink
 from app.models.user import User
-from app.core.datas import hoje as hoje_brt, hora_brt
+from app.core.datas import BRT, hoje as hoje_brt, hora_brt
 from app.services import integracoes, permissoes, vinculos
 from app.services.vocabulario_mw import causa_em_portugues
 
@@ -787,6 +788,84 @@ async def religados_por_usuario(db: Session) -> list[AvisoDeReligado]:
         for it in itens:
             if it.get("situacao") == "religado" and it.get("religado_em") and it.get("id") in desarmes:
                 saida += [AvisoDeReligado(p, link, it) for p in desarmes[it["id"]]]
+    return saida
+
+
+@dataclass
+class AvisoDeReligaTensao:
+    """Só o DESFECHO (sucesso ou falha; o Renan, 27/12/2026: "a cada passo não, somente sucesso ou falha") de cada
+    religamento da regra «Religar quando a tensão voltar» do helper (a linha «religamento … terminou: …» da
+    `ocorrencia` dele). O helper não tem canal para o GS: o motor lê `religa_tensao_estado` pela porta do bot."""
+    usuario: User
+    usina: PlantLink
+    texto_linha: str
+    em: datetime
+
+    @property
+    def chave(self) -> str:
+        return f"autotensao:{self.usina.mw_plant_slug}:{self.em.isoformat()}:{zlib.crc32(self.texto_linha.encode())}"
+
+    @property
+    def sucesso(self) -> bool:
+        return self.texto_linha.split("terminou:", 1)[1].strip().startswith("religado")
+
+    def texto(self) -> tuple[str, str]:
+        hora, fim = hora_brt(self.em), self.texto_linha.split("terminou:", 1)[1].strip()
+        if self.sucesso:
+            return f"{self.usina.nome} religada", f"Religada pela automação «Religar quando a tensão voltar» às {hora}."
+        return f"{self.usina.nome}: religamento automático FALHOU", f"Às {hora}: {fim}"
+
+    def dados(self) -> dict:
+        slug = self.usina.mw_plant_slug
+        return {"tipo": "religa_tensao", "usina_id": self.usina.id, "slug": slug, "rota": f"/hp?aba=religar&slug={slug}"}
+
+
+def instante_da_linha(hora: str, agora: datetime) -> datetime | None:
+    """A linha do helper traz só "HH:MM:SS" de Brasília: é de hoje, ou de ontem se cairia no futuro."""
+    try:
+        h = datetime.strptime(hora, "%H:%M:%S").time()
+    except (TypeError, ValueError):
+        return None
+    local = agora.astimezone(BRT)
+    d = datetime.combine(local.date(), h, tzinfo=BRT)
+    return d - timedelta(days=1) if d > local + timedelta(minutes=1) else d
+
+
+async def religa_tensao_por_usuario(db: Session) -> list[AvisoDeReligaTensao]:
+    from app.models.permissao import AvisoEnviado
+    from app.services.assistente_helper import _cliente as cliente_helper
+
+    pessoas = permissoes.usuarios_com_permissao(db, CATEGORIA, SUBCATEGORIA)
+    escopos = {p.id: [u for u in usinas_do_usuario(db, p) if u.mw_plant_slug] for p in pessoas}
+    alvos = {u.id: u for us in escopos.values() for u in us}
+    leitor_da_usina = _leitores(db, pessoas, escopos)
+    agora = datetime.now(UTC)
+    liberados: set[int] = set()
+    saida: list[AvisoDeReligaTensao] = []
+    for link in alvos.values():
+        dono = leitor_da_usina.get(link.id)
+        if dono is None:
+            continue
+        try:
+            helper = cliente_helper(db, db.get(User, dono))
+            if dono not in liberados:      # libera as usinas da conta para as outras rotas
+                await helper.chamar("/api/registry/plants", {}, "aviso:religa_tensao")
+                liberados.add(dono)
+            r = await helper.chamar("/api/automacao/religa_tensao_estado", {"slug": link.mw_plant_slug},
+                                    "aviso:religa_tensao")
+        except Exception:  # noqa: BLE001 (helper fora: nada sai, e tenta de novo na próxima volta)
+            continue
+        linhas = ((r.get("resposta") or {}).get("ocorrencia") or []) if isinstance(r, dict) else []
+        novos = [(t, em) for ln in linhas if isinstance(ln, dict) and (t := ln.get("texto"))
+                 and t.startswith("religamento ") and "terminou:" in t   # o desfecho; simulação fica de fora
+                 and (em := instante_da_linha(ln.get("hora"), agora)) and agora - em <= timedelta(hours=1)]
+        if not novos:
+            continue
+        quem = [p for p in pessoas if any(u.id == link.id for u in escopos[p.id])]
+        candidatos = [AvisoDeReligaTensao(p, link, t, em) for t, em in novos for p in quem]
+        ja = set(db.execute(select(AvisoEnviado.user_id, AvisoEnviado.chave).where(
+            AvisoEnviado.chave.in_([c.chave for c in candidatos]))).all())
+        saida += [c for c in candidatos if (c.usuario.id, c.chave) not in ja]
     return saida
 
 

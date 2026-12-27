@@ -81,6 +81,7 @@ async def disparar(db: Session, simular: bool = False, imediatas: frozenset[str]
     await _strings(db, simular, saida)
     await _diagnosticos(db, simular, saida)
     await _religados(db, simular, saida)
+    await _religa_tensao(db, simular, saida)
     try:   # a repetição de 30 min do app GS meuWatt; falhar aqui não cala os avisos acima
         saida.enviados += await insistencia.repetir(db, simular)
     except Exception:  # noqa: BLE001
@@ -367,6 +368,40 @@ async def _religados(db: Session, simular: bool, saida: DisparoOut) -> None:
             saida.enviados += 1
             continue
         resultado = await push.enviar(tokens, *c.texto(), c.dados(), evento_em=c.item["religado_em"])
+        saida.enviados += resultado.enviados
+        saida.erros.extend(resultado.erros)
+        db.add(AvisoEnviado(user_id=c.usuario.id, chave=c.chave))
+        for token in resultado.invalidos:
+            db.execute(Dispositivo.__table__.delete().where(Dispositivo.token == token))
+        saida.dispositivos_removidos += len(resultado.invalidos)
+    if not simular:
+        db.commit()
+
+
+async def _religa_tensao(db: Session, simular: bool, saida: DisparoOut) -> None:
+    """Cada passo da regra «Religar quando a tensão voltar» do helper (`avisos.religa_tensao_por_usuario`): um toque
+    por pessoa e por linha da ocorrência, a quem tem "Usina parada" e vê a usina."""
+    try:
+        candidatos = await avisos.religa_tensao_por_usuario(db)
+    except Exception:  # noqa: BLE001 (helper fora não cala os outros avisos)
+        import logging
+        logging.getLogger(__name__).exception("religa_tensao: a volta falhou")
+        return
+    saida.candidatos += len(candidatos)
+    for c in candidatos:
+        if trava_de_horario.barrada(c.em, f"religa_tensao {c.usina.nome}", c.usuario.apelido):
+            saida.barrados += 1
+            if not simular:
+                db.add(AvisoEnviado(user_id=c.usuario.id, chave=c.chave))
+            continue
+        tokens = avisos.tokens_do_usuario(db, c.usuario)
+        if not tokens:
+            saida.sem_destino += 1
+            continue
+        if simular:
+            saida.enviados += 1
+            continue
+        resultado = await push.enviar(tokens, *c.texto(), c.dados(), evento_em=c.em)
         saida.enviados += resultado.enviados
         saida.erros.extend(resultado.erros)
         db.add(AvisoEnviado(user_id=c.usuario.id, chave=c.chave))
