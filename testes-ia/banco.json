@@ -5421,5 +5421,28 @@
       "paradas"
     ],
     "origem": "log #1197"
+  },
+  {
+    "frase": "Abre uma OS para Tiete, hoje, kewyn, termografia aérea módulos, termografia CC inversores, termografia QGBT, verificação dos ventiladores do transformador, verificação da roçagem.",
+    "espera": [
+      "manutencao"
+    ],
+    "origem": "log #1217"
+  },
+  {
+    "frase": "Qual a tensao dos reles de tiete",
+    "espera": [
+      "usina_helper",
+      "reles"
+    ],
+    "origem": "log #1225"
+  },
+  {
+    "frase": "Qual a tensao do rele de tiete",
+    "espera": [
+      "usina_helper",
+      "reles"
+    ],
+    "origem": "log #1226"
   }
 ]
