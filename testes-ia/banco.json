@@ -5444,5 +5444,92 @@
       "reles"
     ],
     "origem": "log #1226"
-  }
+  },
+ {
+  "frase": "Vamos lá \nHoje ela começou a gerar \nConsegue entender o que aconteceu que ela parou e apontar a causa?",
+  "espera": [
+   "diagnostico_usina",
+   "reles",
+   "paradas"
+  ],
+  "origem": "log #788"
+ },
+ {
+  "frase": "Foi observado alguma anomalias nos equipamentos da UFV? Existem equipamentos que estão fora de operação?",
+  "espera": [
+   "diagnostico_usina",
+   "leituras_usina"
+  ],
+  "origem": "log #801"
+ },
+ {
+  "frase": "Você consegue ler o número de série das controladoras?",
+  "espera": [
+   "usina_helper",
+   "usina_helper_catalogo"
+  ],
+  "origem": "log #930"
+ },
+ {
+  "frase": "Trave as placas na horizontal para roçagem até 16:30",
+  "espera": [
+   "usina_helper",
+   "usina_helper_catalogo"
+  ],
+  "origem": "log #945"
+ },
+ {
+  "frase": "nao da pra enviar as imagens por aqui?",
+  "espera": [],
+  "origem": "log #1134"
+ },
+ {
+  "frase": "O gateway do relé de proteção do SKID 2 de Pirapozinho é exclusivo ou dedicado para os demais relés?",
+  "espera": [
+   "manutencao",
+   "usina_helper"
+  ],
+  "origem": "log #1171"
+ },
+ {
+  "frase": "Me passe os dados do titular de ligação da usina de ibitinga",
+  "espera": [
+   "manutencao"
+  ],
+  "origem": "log #1188"
+ },
+ {
+  "frase": "🎙️ O bote bagunçador de IP de câmeras, por favor, veja os parâmetros do relé de temperatura do Skid 2 de Pirapózinho. Está parametrizado corretamente, os ventiladores não estão funcionando, porém, se forçar acionamento local pelo drive DVF, os ventiladores funcionam. Ao acessar o menu de teste localmente do relé de temperatura IP4, o LED do fan liga, porém, o drive não liga. Pode ser um problema de lógica ou de ajustes de parâmetros no equipamento.",
+  "espera": [
+   "usina_helper",
+   "usina_helper_catalogo"
+  ],
+  "origem": "log #1193"
+ },
+ {
+  "frase": "como que ta o skid 1 de pereiras ? inversor 11 ta gerando ? inversor 18 iniciou ?",
+  "espera": [
+   "reles",
+   "geracao",
+   "paradas"
+  ],
+  "origem": "log #1227"
+ },
+ {
+  "frase": "Verifique o status dos disjuntores MT de Porto Ferreira e investigue melhor a situação de Pereiras",
+  "espera": [
+   "reles",
+   "usina_helper",
+   "diagnostico_usina"
+  ],
+  "origem": "log #1229"
+ },
+ {
+  "frase": "Temos monitoramento da evolução da resistência de isolamento dos inversores de Pereiras?",
+  "espera": [
+   "procurar_consulta",
+   "consultar"
+  ],
+  "origem": "log #1230"
+ }
 ]
