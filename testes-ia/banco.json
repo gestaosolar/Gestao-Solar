@@ -5531,5 +5531,132 @@
    "consultar"
   ],
   "origem": "log #1230"
+ },
+ {
+  "frase": "Quero abrir uma OS para o Michel, amanhã em Ibitinga, eu vou gerenciar.\nEssa OS só deve ser iniciada após a roçadeira Husqvarna ter ficado pronta.\nCrie duas pendências da qual essa OS depende, que estarão em um outra OS preliminar.\nAs pendências são o reparo completo da carretinha, com a revisão das conexões elétricas da sinalização, reforço de solda do batente frontal, fixação correta da tampa traseira, incluindo porcas, soldagem do macaquinho, instalação de suporte e estepe.\nOutra pendência é retirar a roçadeira Husqvarna na Tecno-Cat em Catanduva.\nTambém tem uma pendência aleatória para cadastrar que é comprar em Pirassununga e instalar rack de teto porta escada no Uno.\nDeve pedir fotos de cada etapa das atividades.\nTrocar câmera poste 10.\nPassar trecho que faltou do cabo neutro.\nVedar corretamente dutos e tampas das caixas de passagem de CFTV.\nComprar e colocar isca de rato de veneno e ratoeira adesiva nas caixas de passagem onde houve problema com roedor.",
+  "espera": [
+   "manutencao"
+  ],
+  "origem": "log #1232",
+  "como": "kewyn"
+ },
+ {
+  "frase": "Qual a senha do cadeado de Pereiras?",
+  "espera": [
+   "manutencao"
+  ],
+  "origem": "log #1237",
+  "como": "kewyn"
+ },
+ {
+  "frase": "Em quanto aumentou a produtividade dos inversores de Arealva após a semana do dia 18/12?",
+  "espera": [
+   "geracao"
+  ],
+  "origem": "log #1202",
+  "como": "kewyn"
+ },
+ {
+  "frase": "Alguma configuração de rede foi alterada desde que a comunicação do relé do SKID 2 caiu?",
+  "espera": [
+   "reles"
+  ],
+  "origem": "log #1172",
+  "como": "kewyn"
+ },
+ {
+  "frase": "Consegue ajustar a limitação de potência do inversor 2?",
+  "espera": [
+   "usina_helper"
+  ],
+  "origem": "log #1201",
+  "como": "kewyn",
+  "ou_sem_ferramenta": true
+ },
+ {
+  "frase": "Me de o manual do huawei ••••",
+  "espera": [
+   "manutencao"
+  ],
+  "origem": "log #1121",
+  "como": "renan.marquezini"
+ },
+ {
+  "frase": "Religar tiete",
+  "espera": [
+   "reles",
+   "usina_helper"
+  ],
+  "origem": "log #1101",
+  "como": "renan.marquezini"
+ },
+ {
+  "frase": "Mande comando de destravar",
+  "espera": [
+   "usina_helper"
+  ],
+  "origem": "log #1069",
+  "como": "renan.marquezini",
+  "ou_sem_ferramenta": true
+ },
+ {
+  "frase": "Destrave a c8",
+  "espera": [
+   "usina_helper"
+  ],
+  "origem": "log #990",
+  "como": "renan.marquezini",
+  "ou_sem_ferramenta": true
+ },
+ {
+  "frase": "Quais trackers estão enroscando?",
+  "espera": [
+   "usina_helper"
+  ],
+  "origem": "log #984",
+  "como": "kewyn"
+ },
+ {
+  "frase": "O controlador 8 voltou a responder?",
+  "espera": [
+   "usina_helper"
+  ],
+  "origem": "log #954",
+  "como": "kewyn",
+  "ou_sem_ferramenta": true
+ },
+ {
+  "frase": "Coloque os trackers na posição de roçagem",
+  "espera": [
+   "usina_helper"
+  ],
+  "origem": "log #952",
+  "como": "kewyn",
+  "ou_sem_ferramenta": true
+ },
+ {
+  "frase": "[📷 1 vídeo(s) recebido(s), ainda não anexado(s)]",
+  "espera": [
+   "anexar_fotos"
+  ],
+  "origem": "log #1005",
+  "como": "renan.marquezini"
+ },
+ {
+  "frase": "em porto ferreira, os dados de geração mensal de novembro até o dia de hoje dos inversores bate com o totalizado pelo relé de proteção e pelo medidor da concessionária",
+  "espera": [
+   "geracao"
+  ],
+  "origem": "log #537",
+  "como": "kewyn"
+ },
+ {
+  "frase": "Mensal de outubro, paradas e executivo",
+  "espera": [
+   "relatorio_pdf"
+  ],
+  "origem": "log #569",
+  "como": "renan.marquezini",
+  "ou_sem_ferramenta": true
  }
 ]
