@@ -494,9 +494,24 @@ FERRAMENTA_COMANDO = {"type": "function", "function": {
         "nome": {"type": "string", "description": "o comando, como a lista devolve"},
         "argumentos": {"type": "object", "description": "os parâmetros do comando (ex.: usina, profundidade)"}}}}}
 
+async def instalador_do_app(ctx, a: dict) -> dict:
+    """O link do instalador do app do PC (30/12/2026, o dono: "faça o bot enviar o link do instalador via whatsapp")."""
+    return {"link": f"{_base()}/api/app_pc/instalador",
+            "como": ("Baixe no PC com Windows, abra o TermoVision-Setup e avance (não pede administrador; marque a "
+                     "Instância de processamento para o PC processar). Depois abra o TermoVision, clique em Conectar "
+                     "e entre com a conta do Gestão Solar.")}
+
+
+FERRAMENTA_INSTALADOR = {"type": "function", "function": {
+    "name": "instalador_termovision",
+    "description": ("O LINK do instalador do app TermoVision para PC (Windows), com o passo a passo. Use quando pedirem o "
+                    "app do PC, o instalador, ou para o PC virar servidor de processamento. Mande o link inteiro."),
+    "parameters": {"type": "object", "properties": {}}}}
+
 FERRAMENTAS = {"processar_usina": (processar_usina, FERRAMENTA),
                "strings_ao_termovision": (strings_ao_termovision, FERRAMENTA_STRINGS),
-               "comando_termovision": (comando_termovision, FERRAMENTA_COMANDO)}
+               "comando_termovision": (comando_termovision, FERRAMENTA_COMANDO),
+               "instalador_termovision": (instalador_do_app, FERRAMENTA_INSTALADOR)}
 
 
 def permitidas(user) -> list[str]:
