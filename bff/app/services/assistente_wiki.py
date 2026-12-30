@@ -758,8 +758,9 @@ async def tratar(db: Session, user, telefone: str, evento: dict, texto: str | No
     if _soltos(e) and not links_so(t):
         # a resposta a "Quer guardar no wiki de quê?": vai à IA com a marca, e os arquivos guardados vão junto
         nomes = ", ".join(_rotulo_ref(r) for r in dados.get("arquivos") or []) or ", ".join(dados.get("links") or [])
-        return "ia", (f"[📎 guardados à espera de um assunto do wiki: {nomes}. Se a mensagem diz de que é (ou traz o "
-                      f"procedimento), chame `ensinar_bot` só com as palavras dela; os anexos vão junto sozinhos] {t}")
+        return "ia", (f"[📎 guardados à espera de um assunto do wiki: {nomes}. Se a mensagem pede para anexar numa OS "
+                      f"ou tarefa, chame `anexar_fotos`; se diz de que é (ou traz o procedimento), chame `ensinar_bot` "
+                      f"só com as palavras dela; os anexos vão junto sozinhos] {t}")
     if e.estado == "corrigindo_titulo":
         mp = _cliente(db, user)
         if mp is None:
@@ -876,7 +877,8 @@ def _segurar(db, user, telefone: str, aberto, refs: list[dict], urls: list[str])
     if antes:
         return [_msg(f"📎 Guardei {rotulos} junto.")]
     return [_msg(f"📎 Guardei {rotulos}. Quer guardar no wiki de quê? Diga o assunto (ex.: «programação das SKCs dos "
-                 "trackers») ou mande o procedimento: o que chegar nos próximos 30 minutos vai junto.")]
+                 "trackers») ou mande o procedimento: o que chegar nos próximos 30 minutos vai junto. Se é para anexar "
+                 "numa OS ou tarefa, diga qual.")]
 
 
 async def chegou_arquivo(db, user, telefone: str, evento: dict) -> list[dict] | None:

@@ -5658,5 +5658,26 @@
   "origem": "log #569",
   "como": "renan.marquezini",
   "ou_sem_ferramenta": true
+ },
+ {
+  "frase": "insere esse pdf na OS 2110 [📄 PDF recebido: «P183-DE-LE-PCI-UFV_PPIRAPOZINHO1.pdf»]",
+  "espera": [
+   "anexar_fotos"
+  ],
+  "argumentos": {
+   "anexar_fotos": {
+    "anexos_da_os": true
+   }
+  },
+  "origem": "Kewyn, 30/12/2026: o bot só anexava foto (OS 2110)",
+  "como": "kewyn"
+ },
+ {
+  "frase": "[📎 arquivo «lista de materiais.xlsx» recebido, ainda não anexado] coloca nos anexos da OS 2110",
+  "espera": [
+   "anexar_fotos"
+  ],
+  "origem": "Kewyn, 30/12/2026: o bot só anexava foto (OS 2110)",
+  "como": "kewyn"
  }
 ]

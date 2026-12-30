@@ -1603,8 +1603,9 @@ async def atender(evento: dict) -> None:
         while len(_ATENDIDAS) > 2000:
             _ATENDIDAS.popitem(last=False)
     chave = evento.get("wa_id") or evento.get("telefone") or ""
-    if fotos.e_foto(evento) and not da_fila:               # na chegada: a foto anterior do álbum sabe que veio outra
-        fotos.guardar(evento.get("telefone") or ("+" + evento.get("wa_id", "")), evento)
+    if (fotos.e_foto(evento) or wiki.e_arquivo(evento)) and not da_fila:   # na chegada: a foto anterior do álbum sabe
+        fotos.guardar(evento.get("telefone") or ("+" + evento.get("wa_id", "")), evento)   # que veio outra; o PDF e o
+        # arquivo ficam para o `anexar_fotos` (30/12/2026)
     if pdf.e_pdf(evento) and not da_fila:                  # o "assina" que vem logo depois já acha o PDF
         pdf.guardar(evento.get("telefone") or ("+" + evento.get("wa_id", "")), evento)
     if wiki.e_arquivo(evento) and not da_fila:             # ZIP, RAR, Word, PDF: o "ensina o bot" que vem depois os acha

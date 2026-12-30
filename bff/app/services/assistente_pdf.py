@@ -371,7 +371,9 @@ async def _assinar(db, user, telefone: str, pdfs: list[dict], pin: str) -> tuple
             continue
         feitos.append(nome)
         if "id" in p:
+            from app.services import assistente_fotos
             _tirar(telefone, p["id"])
+            assistente_fotos._tirar(telefone, p["id"])    # assinado não entra junto num "anexa" depois (30/12/2026)
     motivos = "".join(f"\n• {m}" for m in falhas)
     if not feitos:
         return f"❌ Nenhum PDF foi assinado:{motivos}", False

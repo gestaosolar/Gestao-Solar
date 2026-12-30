@@ -12,6 +12,12 @@ Regra do dono: o técnico anexa só em tarefa EM ABERTO (prevista, planejada, pr
 também na EM ANÁLISE (realizada, esperando a verificação) e na CONCLUÍDA (aprovada). Cancelada não recebe foto. Nos
 Anexos da OS (`anexos_da_os`), a mesma régua com as situações da OS: aberta, programada e em execução; fechada e
 aprovada só o gestor.
+
+PDF e outros arquivos (planilha, Word, ZIP) também (o Kewyn, 30/12/2026: "O bot do WhatsApp é limitado… ensine ele a
+anexar"; ele mandou o projeto de incêndio em PDF para a OS 2110 e só a foto tinha caminho). Ficam guardados como as
+fotos, mas só o `anexar_fotos` os leva (`recebidas(com_arquivos=True)`): o álbum, o diário de obra, o wiki e o relatório
+seguem só com foto e vídeo. Vão com o nome original aos Anexos da OS ou aos Anexos da tarefa, nunca à ficha (Fotos e
+anexos é da foto de campo), e o resumo do Sim lista o nome de cada um.
 """
 
 import asyncio
@@ -60,16 +66,19 @@ def e_foto(evento: dict) -> bool:
 
 
 def quantos(lista: list[dict]) -> str:
-    """"3 foto(s)", "1 vídeo(s)", "2 foto(s) e 1 vídeo(s)"."""
-    v = sum(1 for f in lista if f.get("video"))
-    return " e ".join(p for p in (f"{len(lista) - v} foto(s)" if len(lista) > v else "",
-                                  f"{v} vídeo(s)" if v else "") if p)
+    """"3 foto(s)", "1 vídeo(s)", "2 foto(s) e 1 vídeo(s)", "1 foto(s), 1 vídeo(s) e 2 arquivo(s)"."""
+    v, d = sum(1 for f in lista if f.get("video")), sum(1 for f in lista if f.get("doc"))
+    partes = [p for p in (f"{len(lista) - v - d} foto(s)" if len(lista) > v + d else "", f"{v} vídeo(s)" if v else "",
+                          f"{d} arquivo(s)" if d else "") if p]
+    return " e ".join([", ".join(partes[:-1]), partes[-1]] if len(partes) > 2 else partes)
 
 
-def recebidas(telefone: str, sem_video: bool = False) -> list[dict]:
-    """`sem_video`: só as fotos (as Informações do relatório da OS levam imagem: a IA de lá lê a foto, não o vídeo)."""
+def recebidas(telefone: str, sem_video: bool = False, com_arquivos: bool = False) -> list[dict]:
+    """`sem_video`: só as fotos (as Informações do relatório da OS levam imagem: a IA de lá lê a foto, não o vídeo).
+    `com_arquivos`: com os PDFs e outros arquivos, que só o `anexar_fotos` leva."""
     agora = monotonic()
-    return [f for f in _RECEBIDAS.get(telefone, []) if agora - f["em"] < VALIDADE_S and not (sem_video and f.get("video"))]
+    return [f for f in _RECEBIDAS.get(telefone, []) if agora - f["em"] < VALIDADE_S
+            and not (sem_video and f.get("video")) and (com_arquivos or not f.get("doc"))]
 
 
 def guardar(telefone: str, evento: dict) -> None:
@@ -80,10 +89,13 @@ def guardar(telefone: str, evento: dict) -> None:
         del _RECEBIDAS[velho]
     legenda = str((evento.get("midia") or {}).get("legenda") or "").strip()
     video = evento.get("tipo") == "video" or _mime(evento).startswith("video/")
-    antes = recebidas(telefone)
+    doc = (str((evento.get("midia") or {}).get("nome") or "").strip() or f"arquivo-{evento.get('id')}"
+           if evento.get("tipo") == "document" and not e_foto(evento) else None)   # o nome original do arquivo
+    antes = recebidas(telefone, com_arquivos=True)
     if antes and agora - antes[-1]["em"] > NOVA_LEVA_S:
         antes = []
-    _RECEBIDAS[telefone] = [*antes, {"id": evento.get("id"), "legenda": legenda, "em": agora, "video": video}][-TETO:]
+    _RECEBIDAS[telefone] = [*antes, {"id": evento.get("id"), "legenda": legenda, "em": agora, "video": video,
+                                     "doc": doc}][-TETO:]
 
 
 async def e_a_ultima(telefone: str, mensagem_id: Any) -> bool:
@@ -196,9 +208,13 @@ def apelido_novo(legenda: str, alvos: list[dict]) -> str | None:
 
 FERRAMENTA = {"type": "function", "function": {
     "name": "anexar_fotos",
-    "description": ("Anexa as fotos e os vídeos que a pessoa mandou por aqui e ainda não foram anexados (a mensagem "
-                    "dela aparece como «[📷 N foto(s)…]» ou «[📷 … vídeo(s)…]») na FICHA de uma tarefa do meuPlano "
-                    "(Fotos e anexos) ou, quando ela pede NA OS e não numa tarefa, nos Anexos da OS (`anexos_da_os`). "
+    "description": ("Anexa as fotos, os vídeos e os arquivos (PDF, planilha, Word, ZIP) que a pessoa mandou por aqui e "
+                    "ainda não foram anexados (a mensagem dela aparece como «[📷 N foto(s)…]», «[📷 … vídeo(s)…]», "
+                    "«[📄 PDF recebido…]» ou «[📎 arquivo … recebido…]») numa tarefa do meuPlano (a foto e o vídeo na "
+                    "FICHA, em Fotos e anexos; o arquivo nos Anexos da tarefa) ou, quando ela pede NA OS e não numa "
+                    "tarefa, nos Anexos da OS (`anexos_da_os`). PDF e arquivo só se anexam quando a pessoa pede: chegou sem "
+                    "pedido, pergunte o que ela quer (anexar numa OS ou tarefa, assinar com `assinar_pdf`, lançar a "
+                    "conta de energia). "
                     "Vira uma ação que ela confirma no botão Sim. Passe a tarefa (o número dela) ou, se a pessoa só "
                     "disse a OS, a OS. Se ela disse a usina e o serviço (\"a roçagem de Tietê\"), ache a tarefa com "
                     "`manutencao` e chame esta ferramenta NA MESMA mensagem, sem perguntar Sim/Não em texto. Sem saber "
@@ -216,10 +232,10 @@ FERRAMENTA = {"type": "function", "function": {
 
 async def anexar_fotos(ctx, a: dict) -> dict:
     from app.services.vinculos import SemConexao, cliente_meuplano
-    fotos = recebidas(ctx.telefone)
+    fotos = recebidas(ctx.telefone, com_arquivos=True)
     if not fotos:
-        return {"erro": "Não há foto nem vídeo recebido para anexar (cada um fica guardado 30 min). Peça que a pessoa "
-                        "mande de novo."}
+        return {"erro": "Não há foto, vídeo nem arquivo recebido para anexar (cada um fica guardado 30 min). Peça que a "
+                        "pessoa mande de novo."}
     try:
         mp = cliente_meuplano(ctx.db, ctx.user.id, so_proprio=True)
     except SemConexao as e:
@@ -264,6 +280,8 @@ async def anexar_fotos(ctx, a: dict) -> dict:
     apelidos: dict[int, str] = {}
     if len(alvos) > 1:
         for f in fotos:
+            if f.get("doc"):                              # o arquivo vai aos Anexos da tarefa, não a uma seção
+                continue
             if (achado := alvo_dito(f["legenda"], alvos) or alvo_dito(a.get("equipamento") or "", alvos)) is None:
                 return {"erro": "A tarefa tem uma seção por equipamento: pergunte de qual é cada foto (pelo nome).",
                         "equipamentos": [t.get("equipment_name") for t in alvos]}
@@ -271,8 +289,10 @@ async def anexar_fotos(ctx, a: dict) -> dict:
             if apelido := apelido_novo(f["legenda"], alvos):
                 apelidos[achado["equipment_id"]] = apelido
     titulo = alvo.get("name")                             # a OS também chama o nome dela de `name`
+    tem_arquivo = any(f.get("doc") for f in fotos)
+    na_tarefa = ("nos Anexos da" if all(f.get("doc") for f in fotos) else "na") if tem_arquivo else "na ficha da"
     resumo = (f"Anexar {quantos(fotos)} nos Anexos da OS #{aid}" + (f" «{titulo}»" if titulo else "") if na_os
-              else f"Anexar {quantos(fotos)} na ficha da tarefa #{aid} «{titulo or 'sem nome'}»")
+              else f"Anexar {quantos(fotos)} {na_tarefa} tarefa #{aid} «{titulo or 'sem nome'}»")
     lugar = " · ".join(x for x in ("" if na_os else f"OS {alvo['os_id']}" if alvo.get("os_id") else "",
                                    alvo.get("plant_name") or "") if x)
     if secao:
@@ -282,7 +302,8 @@ async def anexar_fotos(ctx, a: dict) -> dict:
         lugar = " · ".join([lugar, *(f"{n}: {q} foto(s)" for n, q in contagem.items())]).lstrip(" ·")
     if escolhida:
         lugar = " · ".join(x for x in (lugar, "a sua OS mais recente; se for outra, diga o número") if x)
-    so_fotos = not any(f.get("video") for f in fotos)
+    so_fotos = not any(f.get("video") or f.get("doc") for f in fotos)
+    so_arquivos = all(f.get("doc") for f in fotos)
     nada = "Nenhuma foto foi anexada." if so_fotos else "Nada foi anexado."
 
     async def executar(db, user, telefone: str) -> str:
@@ -308,7 +329,7 @@ async def anexar_fotos(ctx, a: dict) -> dict:
                 return None
             return f_ if f_.get("session_status") in FICHA_RECEBE else None
 
-        ficha = None if na_os or secao else await _ficha()
+        ficha = None if na_os or secao or so_arquivos else await _ficha()
         fichas = {t["equipment_id"]: await _ficha(t["equipment_id"])
                   for t in {t["equipment_id"]: t for t in secao.values()}.values()}
         onde = (f"nos Anexos da OS #{aid}" if na_os
@@ -316,16 +337,24 @@ async def anexar_fotos(ctx, a: dict) -> dict:
                       f"na tarefa #{aid}: na seção do equipamento quando ela abriu, senão nos Anexos da tarefa")
                 if secao else f"na ficha da tarefa #{aid} (Fotos e anexos)"
                 if ficha is not None else f"nos Anexos da tarefa #{aid}, não na ficha")
+        if not na_os and so_arquivos:
+            onde = f"nos Anexos da tarefa #{aid}"
+        elif not na_os and any(f.get("doc") for f in fotos):
+            onde += ", e o(s) arquivo(s) nos Anexos da tarefa"
         feitas, falhas = [], []
         for i, f in enumerate(fotos, 1):
-            qual = f"{'vídeo' if f.get('video') else 'foto'} {i}"
+            qual = f"{'arquivo' if f.get('doc') else 'vídeo' if f.get('video') else 'foto'} {i}"
             try:
                 conteudo, tipo = await whatsapp.baixar_midia(f["id"])
-                tipo = tipo or ("video/mp4" if f.get("video") else "image/jpeg")
-                nome = f"whatsapp-{i}.{tipo.split('/')[-1].split(';')[0]}"
-                descricao = f["legenda"] or ("Vídeo enviado pelo WhatsApp" if f.get("video") else "Foto enviada pelo WhatsApp")
+                tipo = tipo or ("application/octet-stream" if f.get("doc") else "video/mp4" if f.get("video")
+                                else "image/jpeg")
+                nome = f.get("doc") or f"whatsapp-{i}.{tipo.split('/')[-1].split(';')[0]}"
+                descricao = f["legenda"] or ("Arquivo enviado pelo WhatsApp" if f.get("doc") else
+                                             "Vídeo enviado pelo WhatsApp" if f.get("video") else "Foto enviada pelo WhatsApp")
                 if na_os:
                     await mp.anexar_na_os(aid, nome, conteudo, tipo, descricao)
+                elif f.get("doc"):
+                    await mp.anexar_na_tarefa(aid, nome, conteudo, tipo, descricao, user.nome)
                 elif f["id"] in secao and fichas.get(secao[f["id"]]["equipment_id"]) is not None:
                     await mp.anexar_na_ficha(fichas[secao[f["id"]]["equipment_id"]], nome, conteudo, tipo, descricao,
                                              user.nome)
@@ -357,7 +386,8 @@ async def anexar_fotos(ctx, a: dict) -> dict:
 
     from app.services.assistente import HISTORICO_MEUPLANO
     # `conversa`: depois do Sim, o resto do pedido ("…e lança ontem e hoje para o Thiago") segue no meuPlano
-    return helper.propor(ctx, resumo, PRAZO_S, executar, [lugar] if lugar else [], parte="bot_meuplano",
+    detalhes = [*([lugar] if lugar else []), *(f"📎 {f['doc']}" for f in fotos if f.get("doc"))]
+    return helper.propor(ctx, resumo, PRAZO_S, executar, detalhes, parte="bot_meuplano",
                          confirmacao="sim",
                          conversa=[*ctx.historico[-HISTORICO_MEUPLANO:], {"role": "user", "content": ctx.pedido}])
 

@@ -579,3 +579,72 @@ def test_marca_nova_de_foto_tira_as_de_antes_do_mesmo_pedido():
     assert [m["content"] for m in h] == ["[📷 2 foto(s) recebida(s), ainda não anexada(s)]", "ok", "outra coisa"]
     _sem_fotos_de_antes(h, {"role": "user", "content": "texto"})       # texto não mexe em nada
     assert len(h) == 3
+
+
+def _arquivo(p, n, nome, mime="application/pdf", legenda=""):
+    return {"id": n, "telefone": p.telefone, "wa_id": "1", "tipo": "document", "texto": None,
+            "midia": {"mime": mime, "nome": nome, "legenda": legenda}}
+
+
+def _baixar_arquivos(cenario, monkeypatch):
+    async def _baixar(mid):
+        cenario.baixadas.append(mid)
+        if mid >= 200:
+            return f"DOC{mid}".encode(), "application/pdf" if mid < 300 else "application/vnd.ms-excel"
+        return f"JPG{mid}".encode(), "image/jpeg"
+    monkeypatch.setattr(assistente.whatsapp, "baixar_midia", _baixar)
+
+
+async def test_pdf_vai_aos_anexos_da_os_com_o_nome_original(db, cenario, monkeypatch):
+    """O Kewyn, 30/12/2026: a foto e os 2 PDFs do projeto de incêndio para a OS 2110; o bot só sabia anexar a foto."""
+    _baixar_arquivos(cenario, monkeypatch)
+    p = _pessoa(db, Perfil.GESTOR_EMPRESA)
+    await assistente.atender(_foto(p, 1))
+    await assistente.atender(_arquivo(p, 201, "P183-DE.pdf"))
+    await assistente.atender(_arquivo(p, 202, "P183-LM.pdf"))
+    assert fotos.recebidas(p.telefone) == [fotos.recebidas(p.telefone, com_arquivos=True)[0]]   # o álbum segue só foto
+    await assistente.atender({"id": 3, "telefone": p.telefone, "wa_id": "1", "tipo": "text",
+                              "texto": "nos anexos da OS 1845"})
+    assert h.PENDENTES[p.id].resumo == "Anexar 1 foto(s) e 2 arquivo(s) nos Anexos da OS #1845 «Roçagem e limpeza»"
+    assert h.PENDENTES[p.id].detalhes == ["UFV Pirapozinho", "📎 P183-DE.pdf", "📎 P183-LM.pdf"]
+    await _sim(db, p, 4)
+    assert cenario.bot.enviados[-1].split("\n\n")[0] == "✅ 1 foto(s) e 2 arquivo(s) anexado(s) nos Anexos da OS #1845."
+    assert [(o, n, c, t, d) for o, n, c, t, d, _ in cenario.mp.anexos] == [
+        (1845, "whatsapp-1.jpeg", b"JPG1", "image/jpeg", "Foto enviada pelo WhatsApp"),
+        (1845, "P183-DE.pdf", b"DOC201", "application/pdf", "Arquivo enviado pelo WhatsApp"),
+        (1845, "P183-LM.pdf", b"DOC202", "application/pdf", "Arquivo enviado pelo WhatsApp")]
+    assert fotos.recebidas(p.telefone, com_arquivos=True) == []
+
+
+async def test_na_tarefa_a_foto_vai_a_ficha_e_o_pdf_aos_anexos_da_tarefa(db, cenario, monkeypatch):
+    _baixar_arquivos(cenario, monkeypatch)
+    p = _pessoa(db)
+    await assistente.atender(_arquivo(p, 201, "laudo.pdf"))
+    await assistente.atender(_foto(p, 2, "tarefa 9331"))
+    assert h.PENDENTES[p.id].resumo == "Anexar 1 foto(s) e 1 arquivo(s) na tarefa #9331 «Roçagem embaixo dos módulos»"
+    assert h.PENDENTES[p.id].detalhes == ["OS 1845 · UFV Pirapozinho", "📎 laudo.pdf"]
+    await _sim(db, p, 3)
+    assert cenario.bot.enviados[-1].split("\n\n")[0] == (
+        "✅ 1 foto(s) e 1 arquivo(s) anexado(s) na ficha da tarefa #9331 (Fotos e anexos), e o(s) arquivo(s) nos "
+        "Anexos da tarefa.")
+    assert cenario.mp.destinos == ["anexos da tarefa", "ficha"]
+    assert [a[1] for a in cenario.mp.anexos] == ["laudo.pdf", "whatsapp-2.jpeg"]
+
+
+async def test_planilha_sem_legenda_o_wiki_pergunta_e_a_resposta_anexa_na_tarefa(db, cenario, monkeypatch):
+    _baixar_arquivos(cenario, monkeypatch)
+    p = _pessoa(db)
+    await assistente.atender(_arquivo(p, 301, "lista.xls", mime="application/vnd.ms-excel"))
+    assert "Se é para anexar numa OS ou tarefa, diga qual." in cenario.bot.enviados[-1]
+    await assistente.atender({"id": 2, "telefone": p.telefone, "wa_id": "1", "tipo": "text", "texto": "na tarefa 9331"})
+    assert "chame `anexar_fotos`" in cenario.bot.llm[-1]
+    assert h.PENDENTES[p.id].resumo == "Anexar 1 arquivo(s) nos Anexos da tarefa #9331 «Roçagem embaixo dos módulos»"
+    await _sim(db, p, 3)
+    assert cenario.bot.enviados[-1].split("\n\n")[0] == "✅ 1 arquivo(s) anexado(s) nos Anexos da tarefa #9331."
+    assert cenario.mp.destinos == ["anexos da tarefa"] and cenario.mp.anexos[0][1:4] == (
+        "lista.xls", b"DOC301", "application/vnd.ms-excel")
+
+
+def test_quantos_com_arquivo():
+    assert fotos.quantos([{"video": True}, {"doc": "a.pdf"}, {}]) == "1 foto(s), 1 vídeo(s) e 1 arquivo(s)"
+    assert fotos.quantos([{}, {"video": True}]) == "1 foto(s) e 1 vídeo(s)" and fotos.quantos([]) == ""
