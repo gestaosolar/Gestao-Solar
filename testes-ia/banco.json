@@ -5679,5 +5679,74 @@
   ],
   "origem": "Kewyn, 30/12/2026: o bot só anexava foto (OS 2110)",
   "como": "kewyn"
- }
+ },
+  {
+    "frase": "Me de diagrama dos skids de Pirapozinho",
+    "espera": [
+      "diagrama_unifilar"
+    ],
+    "argumentos": {
+      "diagrama_unifilar": {
+        "usina": "pirapozinho"
+      }
+    },
+    "origem": "rotina de 31/12/2026, log #1244, 30/12",
+    "como": "kewyn"
+  },
+  {
+    "frase": "Já tem algum os de pré-vistoria do projeto AVCB em Pirapozinho",
+    "espera": [
+      "manutencao"
+    ],
+    "origem": "rotina de 31/12/2026, log #1254, 30/12",
+    "como": "kewyn"
+  },
+  {
+    "frase": "Todas usinas estão ligadas?",
+    "espera": [
+      "reles"
+    ],
+    "origem": "rotina de 31/12/2026, log #1228, 28/12",
+    "como": "kewyn"
+  },
+  {
+    "frase": "Gere o ortomosaico de Sao Leopoldo [link de pasta do Nextcloud]",
+    "espera": [
+      "processar_usina"
+    ],
+    "origem": "rotina de 31/12/2026, log #1247, 30/12",
+    "como": "renan.marquezini"
+  },
+  {
+    "frase": "crie o ortomosaico de tiete, que esta na GS ja [link de pasta do Nextcloud]",
+    "espera": [
+      "processar_usina"
+    ],
+    "origem": "rotina de 31/12/2026, log #1251, 30/12",
+    "como": "renan.marquezini"
+  },
+  {
+    "frase": "Anote a senha do cadeado de Pereiras",
+    "espera": [
+      "manutencao"
+    ],
+    "origem": "rotina de 31/12/2026, log #1238, 29/12 (senha de cadeado: sempre manutencao)",
+    "como": "kewyn"
+  },
+  {
+    "frase": "Me passe o link da OS para o técnico preencher",
+    "espera": [
+      "manutencao"
+    ],
+    "origem": "rotina de 31/12/2026, log #1263, 30/12",
+    "como": "kewyn"
+  },
+  {
+    "frase": "o dia 28 de tiete entra como contrato de instalação de CFTV, senao tiver, pode abrir",
+    "espera": [
+      "manutencao"
+    ],
+    "origem": "rotina de 31/12/2026, log #158, 30/10",
+    "como": "renan.marquezini"
+  }
 ]
