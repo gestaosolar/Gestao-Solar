@@ -63,9 +63,9 @@ def meta(monkeypatch):
     return chamadas
 
 
-async def _conectar(db, gs_user_id=TECNICO_A, coexistencia=True):
+async def _conectar(db, gs_user_id=TECNICO_A, coexistencia=True, numero=NUMERO):
     return await contas.conectar(
-        db, code="code-de-30s", waba_id=WABA, phone_number_id=NUMERO,
+        db, code="code-de-30s", waba_id=WABA, phone_number_id=numero,
         gs_user_id=gs_user_id, empresa_id=7, coexistencia=coexistencia, ator="tecnico.a",
     )
 
@@ -86,6 +86,18 @@ async def test_coexistencia_conecta_sem_registrar_e_pede_o_historico(db, credenc
     assert conta.numero_exibicao == "+55 16 99999-0001"
     assert cripto.decifrar(conta.token_cifrado) == "EAAGtokenDoTecnico"
     assert conta.pin_cifrado is None
+
+
+async def test_coexistencia_sem_o_numero_no_evento_usa_o_unico_da_conta(db, credencial, meta):
+    """Na coexistência a janela da Meta só garante a WABA: recusar aqui perderia a conexão já feita no celular."""
+    r = await _conectar(db, numero=None)
+    assert r.ok, r.detalhe
+    assert db.scalar(select(Conta)).phone_number_id == NUMERO
+
+    # O mesmo número, por outra conta e de novo sem vir no evento: recusado.
+    r = await _conectar(db, TECNICO_B, numero=None)
+    assert not r.ok and "outra conta" in r.detalhe
+    assert db.scalar(select(Conta)).gs_user_id == TECNICO_A
 
 
 async def test_fora_da_coexistencia_registra_com_pin_guardado(db, credencial, meta):

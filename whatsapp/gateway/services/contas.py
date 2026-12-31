@@ -86,7 +86,7 @@ async def conectar(
     *,
     code: str,
     waba_id: str,
-    phone_number_id: str,
+    phone_number_id: str | None,
     gs_user_id: int,
     empresa_id: int | None,
     coexistencia: bool,
@@ -103,14 +103,15 @@ async def conectar(
     if not cripto.disponivel():
         return Resultado(False, "GATEWAY_ENCRYPTION_KEY não configurada no serviço.")
 
-    existente = _por_numero(db, phone_number_id)
+    de_outra_conta = Resultado(
+        False,
+        "Este número já está conectado por outra conta. Peça que ela o desconecte "
+        "antes de conectar aqui.",
+    )
+    existente = _por_numero(db, phone_number_id) if phone_number_id else None
     if existente is not None and existente.gs_user_id != gs_user_id and existente.conectada:
         # Antes de falar com a Meta: o code é descartável, a conversa do outro técnico não.
-        return Resultado(
-            False,
-            "Este número já está conectado por outra conta. Peça que ela o desconecte "
-            "antes de conectar aqui.",
-        )
+        return de_outra_conta
 
     token, erro = await graph.trocar_code(
         app_id=plataforma.app_id, app_secret=plataforma.app_secret, code=code
@@ -121,6 +122,18 @@ async def conectar(
     numeros, erro = await graph.listar_numeros(token=token, waba_id=waba_id)
     if erro:
         return Resultado(False, f"A Meta não deixou ler a conta conectada: {erro}")
+    if not phone_number_id:
+        # Na coexistência o evento da janela só traz a WABA (doc da Meta, "onboarding business
+        # app users"): o número é o único da conta convertida.
+        if len(numeros) != 1:
+            return Resultado(
+                False,
+                f"A Meta não disse qual número foi conectado, e a conta tem {len(numeros)} números.",
+            )
+        phone_number_id = str(numeros[0].get("id"))
+        existente = _por_numero(db, phone_number_id)
+        if existente is not None and existente.gs_user_id != gs_user_id and existente.conectada:
+            return de_outra_conta
     numero = next((n for n in numeros if str(n.get("id")) == phone_number_id), None)
     if numero is None:
         return Resultado(False, "O número escolhido não pertence à conta conectada.")

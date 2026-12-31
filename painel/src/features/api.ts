@@ -1410,7 +1410,7 @@ export type MeuWhatsapp = {
 export type ConexaoWhatsappIn = {
   code: string
   waba_id: string
-  phone_number_id: string
+  phone_number_id?: string | null
   business_id?: string | null
   evento?: string | null
 }

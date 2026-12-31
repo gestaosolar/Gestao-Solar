@@ -11,10 +11,10 @@
  * `WA_EMBEDDED_SIGNUP` —, e a ordem entre elas não é garantida. Quem chegar primeiro
  * espera o outro, por pouco tempo, e os dois vão juntos ao servidor na hora.
  *
- * **A coexistência não se escolhe aqui.** Na versão 4 do Embedded Signup o `extras` é
- * vazio de propósito: oferecer "usar o número que já está no WhatsApp Business do celular"
- * é configuração do app na Meta, feita pelo administrador da plataforma. O que esta tela
- * faz é ler o evento que volta (`FINISH_WHATSAPP_BUSINESS_APP_ONBOARDING`) e mandar adiante.
+ * **A coexistência é pedida no `extras`** (`featureType: 'whatsapp_business_app_onboarding'`, doc da Meta
+ * "Onboarding WhatsApp Business app users"; até a versão 4 do Embedded Signup, sem ele a Meta só cadastra
+ * número novo). A janela NÃO mostra uma opção: a pessoa digita o número que já usa no WhatsApp Business e a
+ * Meta segue sozinha para a confirmação no celular. Volta o evento `FINISH_WHATSAPP_BUSINESS_APP_ONBOARDING`.
  */
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
@@ -91,7 +91,9 @@ function abrirJanela(cfg: Config): Promise<ConexaoWhatsappIn> {
     const tentar = () => {
       if (!sessao || !code) return
       encerrar()
-      if (sessao.evento === 'FINISH_ONLY_WABA' || !sessao.phone_number_id || !sessao.waba_id) {
+      // Na coexistência a Meta só garante a conta (`waba_id`): o número é o único dela, e o servidor o acha.
+      const semNumero = !sessao.phone_number_id && sessao.evento !== 'FINISH_WHATSAPP_BUSINESS_APP_ONBOARDING'
+      if (sessao.evento === 'FINISH_ONLY_WABA' || semNumero || !sessao.waba_id) {
         reject(new Error(
           'A conta foi criada, mas nenhum número foi escolhido. Abra de novo e escolha o número.',
         ))
@@ -100,7 +102,7 @@ function abrirJanela(cfg: Config): Promise<ConexaoWhatsappIn> {
       resolve({
         code,
         waba_id: sessao.waba_id,
-        phone_number_id: sessao.phone_number_id,
+        phone_number_id: sessao.phone_number_id ?? null,
         business_id: sessao.business_id ?? null,
         evento: sessao.evento,
       })
@@ -150,7 +152,7 @@ function abrirJanela(cfg: Config): Promise<ConexaoWhatsappIn> {
         config_id: cfg.config_id,
         response_type: 'code',
         override_default_response_type: true,
-        extras: { setup: {} },
+        extras: { setup: {}, featureType: 'whatsapp_business_app_onboarding', sessionInfoVersion: '3' },
       },
     )
   })
@@ -196,7 +198,10 @@ function Guia({ aberto }: { aberto: boolean }) {
           <ol className="grid gap-1 mt-1 list-decimal pl-5">
             <li>Clique em Conectar. Abre uma janela da Meta: entre com o seu Facebook.</li>
             <li>Escolha (ou crie) o SEU portfólio.</li>
-            <li>Escolha conectar o WhatsApp Business que você já usa no celular e informe o número.</li>
+            <li>
+              Na tela do número, digite o número que você já usa no WhatsApp Business do celular. A tela fala em
+              número novo, mas a Meta reconhece o seu e segue para a confirmação no celular.
+            </li>
             <li>
               No celular, o WhatsApp Business pede a confirmação e pergunta se você quer compartilhar o histórico
               das conversas. Compartilhar é opcional.

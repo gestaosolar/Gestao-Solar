@@ -109,7 +109,8 @@ async def meu_whatsapp(tecnico: User = Depends(pessoa_do_oem)) -> WhatsappOut:
 class ConectarIn(BaseModel):
     code: str = Field(min_length=1)
     waba_id: str = Field(min_length=1)
-    phone_number_id: str = Field(min_length=1)
+    #: Vazio na coexistência quando a Meta só devolve a conta: o gateway usa o único número dela.
+    phone_number_id: str | None = None
     business_id: str | None = None
     #: O `event` que a janela da Meta devolveu (`FINISH`, `FINISH_WHATSAPP_BUSINESS_APP_ONBOARDING`…).
     evento: str | None = None

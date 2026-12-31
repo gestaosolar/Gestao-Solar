@@ -470,7 +470,8 @@ class ConectarIn(BaseModel):
     #: Vive 30 segundos na Meta: o BFF repassa assim que o navegador entrega.
     code: str = Field(min_length=1)
     waba_id: str = Field(min_length=1)
-    phone_number_id: str = Field(min_length=1)
+    #: Vazio na coexistência quando a Meta só devolve a WABA: vale o único número dela.
+    phone_number_id: str | None = None
     business_id: str | None = None
     #: O evento do Embedded Signup foi `FINISH_WHATSAPP_BUSINESS_APP_ONBOARDING`.
     coexistencia: bool = False
