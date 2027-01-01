@@ -5748,5 +5748,40 @@
     ],
     "origem": "rotina de 31/12/2026, log #158, 30/10",
     "como": "renan.marquezini"
-  }
+  },
+ {
+   "frase": "Consegue trazer o pdf da OS2110",
+   "espera": [
+     "relatorio_da_os"
+   ],
+   "origem": "log #1288"
+ },
+ {
+   "frase": "Já tem algum os de pré-vistoria do projeto AVCB em Pirapozinhom",
+   "espera": [
+     "manutencao"
+   ],
+   "origem": "log #1254"
+ },
+ {
+   "frase": "Qual o fechamento da geração das usinas de dezembro de 2026?",
+   "espera": [
+     "comparar_usinas"
+   ],
+   "origem": "log #1297"
+ },
+ {
+   "frase": "Consegue trazer notas fiscais de conciliações financeiras do meuplano?",
+   "espera": [
+     "manutencao"
+   ],
+   "origem": "log #1284"
+ },
+ {
+   "frase": "Gere o ortomosaico de Sao Leopoldo",
+   "espera": [
+     "processar_usina"
+   ],
+   "origem": "log #1247"
+ }
 ]
