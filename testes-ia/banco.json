@@ -3618,6 +3618,20 @@
   "origem": "caixa pessoal 01/12/2026"
  },
  {
+  "frase": "O que o Kewyn me mandou no meu WhatsApp pessoal?",
+  "espera": [
+   "minha_caixa"
+  ],
+  "origem": "caixa pessoal 02/01/2027"
+ },
+ {
+  "frase": "Procura nas minhas conversas do WhatsApp quem me falou de transformador",
+  "espera": [
+   "minha_caixa"
+  ],
+  "origem": "caixa pessoal 02/01/2027"
+ },
+ {
   "frase": "Onde eu adiciono as fotos no check-list?",
   "espera": [
    "manutencao"

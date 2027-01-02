@@ -6,29 +6,27 @@ outra. A resposta do turno que usa esta ferramenta fica fora do Log do bot e da 
 """
 from __future__ import annotations
 
-import unicodedata
-from typing import Any
 
 from app.clients import whatsapp as gateway
 from app.services.assistente_geracao import Recusa
 
-#: ponytail: varre as 30 conversas mais recentes, 200 mensagens cada; uma busca no gateway se a caixa crescer
-CONVERSAS, POR_CONVERSA, ACHADOS = 30, 200, 40
+#: quantos achados (ou conversas) voltam à IA de uma vez, e quantas mensagens da conversa de UM contato
+ACHADOS, DA_CONVERSA = 40, 30
 
 FERRAMENTA = {"type": "function", "function": {
     "name": "minha_caixa",
     "description": (
         "Procura nas conversas do WhatsApp PESSOAL desta pessoa (o número dela conectado em Meu WhatsApp; só a caixa "
-        "dela, que só ela lê). 'O que o fornecedor da Huawei me disse sobre o inversor?', 'acha a mensagem do "
-        "Fulano com o protocolo', 'quais conversas eu tive hoje?'. Sem `procurar`, lista as conversas recentes."),
+        "dela, que só ela lê), na caixa INTEIRA, com o histórico. 'O que o fornecedor da Huawei me disse sobre o "
+        "inversor?', 'acha a mensagem do Fulano com o protocolo', 'quais conversas eu tive hoje?', 'o que o Fulano "
+        "me mandou?'. Sem nada, lista as conversas recentes. Só com `contato`, traz as últimas mensagens da conversa "
+        "com ele (ou as conversas, se mais de uma casa). Com `procurar`, as mensagens que têm TODAS as palavras, da "
+        "mais nova à mais antiga. O nome do contato é o da agenda do celular dela ou o do perfil dele; conversa "
+        "antiga pode estar só com o número. Se vier `nota` dizendo que há mais, conte isso à pessoa."),
     "parameters": {"type": "object", "properties": {
-        "procurar": {"type": "string", "description": "palavras a achar no texto das mensagens"},
+        "procurar": {"type": "string", "description": "palavras a achar no texto das mensagens (todas)"},
         "contato": {"type": "string", "description": "parte do nome ou do número do contato"},
     }}}}
-
-
-def _n(t: Any) -> str:
-    return "".join(c for c in unicodedata.normalize("NFD", str(t or "").lower()) if unicodedata.category(c) != "Mn")
 
 
 def _curta(m: dict) -> dict:
@@ -38,30 +36,39 @@ def _curta(m: dict) -> dict:
 async def minha_caixa(ctx, a: dict) -> dict:
     if getattr(ctx, "automacao", False):
         raise Recusa("A caixa pessoal não é lida por automação: só quando a própria pessoa pergunta.")
+    procurar, contato = str(a.get("procurar") or "").strip(), str(a.get("contato") or "").strip()
     try:
-        conversas = await gateway.caixa_conversas(ctx.user.id)
+        r = await gateway.caixa_buscar(ctx.user.id, palavras=procurar, contato=contato, limite=ACHADOS)
+        sem_o_contato = {}
+        if contato and procurar and not r.get("total_de_conversas"):
+            # o histórico vem só com o número: sem conversa com esse nome, as palavras valem na caixa inteira
+            r = await gateway.caixa_buscar(ctx.user.id, palavras=procurar, limite=ACHADOS)
+            sem_o_contato = {"aviso": f"Nenhuma conversa tem «{contato}» no nome (conversa antiga pode estar só com o "
+                                      "número): procurei as palavras na caixa INTEIRA, de qualquer contato. Diga isso."}
+        if not r.get("total_de_conversas"):
+            if contato:
+                return {"nota": f"Nenhuma conversa com «{contato}» na caixa. O nome é o da agenda do celular ou o do "
+                                "perfil do contato; conversa antiga pode estar só com o número: tente pelo número."}
+            return {"nota": "Nenhuma conversa: a pessoa não tem número pessoal conectado (oem-gs › Meu WhatsApp) ou "
+                            "ele ainda não recebeu mensagem."}
+        mais = ({"nota": f"Há mais do que isto: vieram só os {ACHADOS} mais recentes. Diga isso à pessoa; com mais "
+                         "palavras ou o contato a busca afina."} if r.get("tem_mais") else {})
+        if "achados" in r:
+            return {"achados": [{**_curta(m), "contato": m.get("nome") or m.get("telefone")} for m in r["achados"]],
+                    "procurou_em": f"{r['total_de_conversas']} conversa(s), {r.get('mensagens_olhadas')} mensagem(ns)",
+                    **mais, **sem_o_contato}
+        conversas = r["conversas"]
+        if contato and len(conversas) == 1:
+            c = conversas[0]
+            msgs = await gateway.caixa_mensagens(ctx.user.id, c["phone_number_id"], c["wa_id"], limite=DA_CONVERSA)
+            return {"contato": c.get("nome"), "telefone": c.get("telefone"),
+                    "ultimas_mensagens": [_curta(m) for m in msgs],
+                    "nota": f"São as {len(msgs)} mais recentes da conversa; para as de antes, use `procurar`."}
     except gateway.GatewayIndisponivel as exc:
         raise Recusa(f"Não consegui abrir a sua caixa agora: {exc}") from exc
-    if not conversas:
-        return {"nota": "Nenhuma conversa: a pessoa não tem número pessoal conectado (oem-gs › Meu WhatsApp) ou ele "
-                        "ainda não recebeu mensagem."}
-    contato = _n(a.get("contato"))
-    if contato:
-        conversas = [c for c in conversas
-                     if contato in _n((c.get("ultima") or {}).get("nome_perfil")) or contato in _n(c.get("telefone"))]
-    palavras = _n(a.get("procurar")).split()
-    if not palavras:
-        return {"conversas": [{"contato": (c.get("ultima") or {}).get("nome_perfil"), "telefone": c.get("telefone"),
-                               "ultima": _curta(c.get("ultima") or {})} for c in conversas[:CONVERSAS]]}
-    achados: list[dict] = []
-    for c in conversas[:CONVERSAS]:
-        msgs = await gateway.caixa_mensagens(ctx.user.id, c["phone_number_id"], c["wa_id"], limite=POR_CONVERSA)
-        nome = (c.get("ultima") or {}).get("nome_perfil")
-        for m in msgs:
-            if all(p in _n(m.get("texto")) for p in palavras):
-                achados.append({**_curta(m), "contato": nome or c.get("telefone")})
-    achados.sort(key=lambda m: m.get("ocorrida_em") or "", reverse=True)
-    return {"achados": achados[:ACHADOS], "procurou_em": f"{min(len(conversas), CONVERSAS)} conversa(s)"}
+    return {"conversas": [{"contato": c.get("nome"), "telefone": c.get("telefone"),
+                           "ultima": _curta(c.get("ultima") or {})} for c in conversas],
+            "total_de_conversas": r["total_de_conversas"], **mais}
 
 
 FERRAMENTAS = {"minha_caixa": (minha_caixa, FERRAMENTA)}

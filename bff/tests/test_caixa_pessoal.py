@@ -188,6 +188,44 @@ def test_a_resposta_do_bot_que_leu_a_caixa_fica_fora_do_log():
     assert "minha_caixa" in assistente.FERRAMENTAS
 
 
+async def test_o_bot_procura_na_caixa_inteira_so_a_de_quem_fala_e_diz_quando_ha_mais(monkeypatch):
+    from types import SimpleNamespace
+
+    from app.services import assistente_caixa as bot
+    pedidos = []
+    conversa = {"phone_number_id": PN, "wa_id": WA, "telefone": "+5516988887777", "nome": "Zé da Huawei",
+                "ultima": {"id": 9, "texto": "até amanhã", "direcao": "entrada"}}
+
+    async def buscar(uid, *, palavras="", contato="", limite=40):
+        pedidos.append((uid, palavras, contato))
+        if contato == "ninguem":
+            return {"conversas": [], "total_de_conversas": 0, "tem_mais": False}
+        if palavras:
+            return {"achados": [{"id": 1, "texto": SEGREDO, "direcao": "entrada", "nome": "Zé da Huawei"}],
+                    "mensagens_olhadas": 64000, "total_de_conversas": 458, "tem_mais": True}
+        return {"conversas": [conversa] if contato else [conversa, {**conversa, "wa_id": "x", "nome": None}],
+                "total_de_conversas": 1 if contato else 2, "tem_mais": False}
+
+    async def mensagens(uid, pn, wa, **k):
+        pedidos.append((uid, pn, wa))
+        return [{"id": 8, "texto": "oi", "direcao": "saida"}, conversa["ultima"]]
+
+    monkeypatch.setattr(gateway, "caixa_buscar", buscar)
+    monkeypatch.setattr(gateway, "caixa_mensagens", mensagens)
+    ctx = SimpleNamespace(user=SimpleNamespace(id=7), automacao=False)
+    r = await bot.minha_caixa(ctx, {"procurar": "cadeado"})
+    assert r["achados"][0]["contato"] == "Zé da Huawei" and "64000" in r["procurou_em"] and "Há mais" in r["nota"]
+    r = await bot.minha_caixa(ctx, {"contato": "huawei"})          # um contato só: as últimas mensagens dele
+    assert [m["texto"] for m in r["ultimas_mensagens"]] == ["oi", "até amanhã"] and r["contato"] == "Zé da Huawei"
+    assert len((await bot.minha_caixa(ctx, {}))["conversas"]) == 2
+    assert "tente pelo número" in (await bot.minha_caixa(ctx, {"contato": "ninguem"}))["nota"]
+    r = await bot.minha_caixa(ctx, {"contato": "ninguem", "procurar": "cadeado"})   # sem o contato: a caixa inteira
+    assert r["achados"] and "caixa INTEIRA" in r["aviso"] and pedidos[-1] == (7, "cadeado", "")
+    assert {p[0] for p in pedidos} == {7}, "o bot pediu ao gateway a caixa de outra pessoa"
+    with pytest.raises(bot.Recusa):
+        await bot.minha_caixa(SimpleNamespace(user=ctx.user, automacao=True), {"procurar": "cadeado"})
+
+
 async def test_o_empurrao_leva_o_arquivo_em_base64_e_sem_ele_acima_do_teto(monkeypatch):
     import base64
 

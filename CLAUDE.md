@@ -820,6 +820,15 @@ logs de acessos de cada pessoa". O plano inteiro está no documento "Plano Casa 
   lados: `bff/tests/test_caixa_pessoal.py`, `whatsapp/tests/test_caixa.py`). Tela "Meu WhatsApp" no oem-gs para
   qualquer pessoa da empresa, o gerente também (`painel/src/features/tecnico/MeuWhatsapp.tsx`). No bot, `minha_caixa`
   (`services/assistente_caixa.py`) procura só na caixa de quem fala, e o turno fica fora do Log e da cópia do gateway.
+  **Coexistência, agenda e busca** (02/01/2027, a 1ª conexão real, a do Renan): o `FB.login` pede
+  `featureType: 'whatsapp_business_app_onboarding'` e o evento de volta só garante a conta (`waba_id`; o gateway acha
+  o número único dela). O histórico (6 meses) vem SÓ com o número do contato; o nome vem pela agenda do celular
+  (`smb_app_state_sync`), guardada cifrada em `wa_caixa_contatos` (`ContatoDaCaixa`, migração `a9c1e3f5b7d2`) e que
+  vale mais que o nome do perfil. ⛔ A Meta manda a agenda inteira UMA vez, na conexão (depois só o contato criado,
+  editado ou apagado); quem conectou antes de 02/01/2027 só a recebe desconectando e conectando de novo.
+  `GET /interno/caixa/{id}/buscar` (`caixa.buscar`) procura na caixa INTEIRA por contato (nome ou número) e por
+  palavras, abrindo mensagem por mensagem (64 mil em ~6 s), e devolve `tem_mais` quando o limite corta; é o que o
+  `minha_caixa` usa. Contato sem conversa com aquele nome: as palavras valem na caixa inteira, e o bot diz isso.
 - **O aviso de parada é instantâneo** (o dono, 21/11/2026: "preciso que as notificações de desligamentos sejam
   instantâneas"; `api/v1/meuwatt_webhook.py`): quem confirma a parada é o meuWatt, e o
   `src/integrations/paradas_webhook.py` do mw-api (o mesmo que avisa o meuPlano) chama
