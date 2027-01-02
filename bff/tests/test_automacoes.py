@@ -43,6 +43,13 @@ class _MW:
         return {"alerts": self.ativos}
 
 
+@pytest.fixture(autouse=True)
+def _hoje_e_o_dia_do_teste(monkeypatch):
+    """Os testes param o relógio do motor em T0 (26/11/2026), e o texto diz só a hora quando é "hoje": sem fixar o
+    dia, a suíte só passava em 26/11/2026."""
+    monkeypatch.setattr(auto, "_hoje", lambda: T0.astimezone(auto.BRT).date())
+
+
 @pytest.fixture
 def mundo(db, monkeypatch):
     emp = Empresa(nome="Splendor")

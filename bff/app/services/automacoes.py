@@ -114,13 +114,19 @@ def _ts(v: Any) -> datetime | None:
         return None
 
 
+def _hoje():
+    """O dia de hoje em Brasília. À parte de `_agora` para o teste fixá-lo: o texto muda com o dia (`_hora`), e a
+    suíte, escrita em 26/11/2026 com o relógio do motor parado nesse dia, só passava naquele dia."""
+    return datetime.now(BRT).date()
+
+
 def _hora(dt: datetime | None, com_dia: bool | None = None) -> str:
     """"14:12" hoje, "26/11 14:12" em outro dia (Brasília)."""
     if dt is None:
         return "—"
     local = _utc(dt).astimezone(BRT)
     if com_dia is None:
-        com_dia = local.date() != datetime.now(BRT).date()
+        com_dia = local.date() != _hoje()
     return local.strftime("%d/%m %H:%M" if com_dia else "%H:%M")
 
 
