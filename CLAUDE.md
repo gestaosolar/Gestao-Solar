@@ -634,10 +634,13 @@ vai ter memória e instruções, por usuário". O plano (fases, perguntas e padr
 O dono: "quero que o bot tenha poder de enviar email por pedido do whats". `enviar_email`
 (`services/assistente_email.py`), só da equipe da O&M (gerente e técnico) e só com o Sim: o resumo do SISTEMA mostra os
 destinatários, o assunto, o texto inteiro e os anexos (os arquivos mandados no chat nos últimos 30 min, até 18 MB; acima,
-nada sai). Sai pela caixa do sistema (`canais.mandar_email`, `GS_SMTP_*`, `bot@gestao.solar`) com o NOME de quem pediu no
-remetente e no rodapé, e a resposta (`Reply-To`) vai ao e-mail do cadastro dela. O endereço é o que a pessoa disse; o
+nada sai). ⛔ Sai SEMPRE pela conta de e-mail da PRÓPRIA pessoa, a que ela ligou no meuPlano (Minha conta › E-mail;
+`MeuPlanoClient.enviar_email` → `POST /emails/send` de lá, com o token dela): o endereço dela no remetente, a assinatura
+dela, e fica nos Enviados do meuPlano. Nunca pela caixa do sistema (o dono, 02/01/2027, na 1ª versão: "ele falou que ia
+enviar com meu email e saiu com o bot@gestao.solar e foi pro lixo eletrônico"). O resumo diz "De: <endereço>"; sem conta
+ligada, não há proposta e o bot diz como ligar. O endereço é o que a pessoa disse; o
 nome de um colega da MESMA empresa vira o e-mail dele; fora isso, a IA pergunta. Até 10 destinatários por e-mail e 30
-e-mails por pessoa por dia (contados em memória). "Aceita" = o servidor de e-mail aceitou, não que chegou. O e-mail com
+e-mails por pessoa por dia (contados em memória). O ✅ é o servidor de e-mail da pessoa ter aceitado, não que chegou. O e-mail com
 horário ou que se repete é `criar_automacao`; a automação nunca usa esta ferramenta.
 
 ### Ensinar o bot: o procedimento vira página do wiki do meuPlano (10/12/2026)

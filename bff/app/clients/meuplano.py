@@ -817,6 +817,22 @@ class MeuPlanoClient:
                             data={"description": descricao})
         return r.json()
 
+    async def conta_de_email(self) -> dict[str, Any]:
+        """A conta de e-mail que a pessoa ligou no meuPlano: `{configured, from_addr, …}`."""
+        return await self._get("/api/v1/meuacesso/emails/config")
+
+    async def enviar_email(self, para: list[str], assunto: str, texto: str,
+                           anexos: list[tuple[str, bytes, str | None]]) -> dict[str, Any]:
+        """O e-mail sai pela conta DA PESSOA (o `from_addr` da resposta), com a assinatura dela, e fica nos Enviados do
+        meuPlano."""
+        from base64 import b64encode
+        r = await self._req("POST", "/api/v1/meuacesso/emails/send", timeout=120, json={
+            "to": ", ".join(para), "subject": assunto, "body": texto,
+            "attachments": [{"filename": nome, "content_b64": b64encode(c).decode(),
+                             "mime": (tipo or "application/octet-stream").split(";")[0].strip()}
+                            for nome, c, tipo in anexos]})
+        return r.json()
+
     # ------------------------------------------------------------------ ENSINAR O BOT (wiki central, 10/12/2026)
     async def wiki_regras(self) -> dict[str, Any]:
         """Os tipos aceitos, o teto de cada um e o máximo de anexos por página (o DADO `wiki_ensino` de lá)."""

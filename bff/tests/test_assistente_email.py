@@ -1,6 +1,8 @@
-"""O e-mail a pedido, pelo bot (02/01/2027): só com o Sim, só a equipe, com o nome de quem pediu e a resposta para ela."""
+"""O e-mail a pedido, pelo bot (02/01/2027): só com o Sim, só a equipe, e SEMPRE pela
+conta de e-mail da própria pessoa no meuPlano, nunca pela caixa do sistema."""
 from types import SimpleNamespace
 
+import httpx
 import pytest
 
 from app.models.empresa import Empresa
@@ -27,20 +29,37 @@ def mundo(db, monkeypatch):
     db.add_all([renan, kewyn, de_fora, dono])
     db.commit()
     enviados, propostas = [], []
+    saida = {"conta": {"configured": True, "from_addr": "renan@caixa.test"}, "erro": None}
 
-    async def mandar_email(para, assunto, texto, chave, **k):
-        enviados.append({"para": para, "assunto": assunto, "texto": texto, "chave": chave, **k})
-        return canais.Saida(mundo_saida["resultado"], mundo_saida["erro"])
+    class MeuPlano:
+        async def conta_de_email(self):
+            return saida["conta"]
 
-    mundo_saida = {"resultado": "aceita", "erro": None}
-    monkeypatch.setattr(canais, "mandar_email", mandar_email)
+        async def enviar_email(self, para, assunto, texto, anexos):
+            saida["chamadas"] = saida.get("chamadas", 0) + 1
+            if saida["erro"] and saida["chamadas"] > saida.get("volta_em", 99):
+                saida["erro"] = None
+            if saida["erro"]:
+                raise saida["erro"]
+            enviados.append({"para": para, "assunto": assunto, "texto": texto, "anexos": anexos})
+            return {"from_addr": saida["conta"]["from_addr"]}
+
+    def cliente(db, user_id, so_proprio=False):
+        assert so_proprio and user_id == renan.id                # o token DELA, nunca o da empresa
+        return MeuPlano()
+
+    async def caixa_do_sistema(*a, **k):
+        raise AssertionError("o e-mail a pedido nunca sai pela caixa do sistema")
+
+    monkeypatch.setattr(bot, "cliente_meuplano", cliente)
+    monkeypatch.setattr(canais, "mandar_email", caixa_do_sistema)
     monkeypatch.setattr(bot.helper, "propor", lambda ctx, resumo, prazo, executar, linhas, **k: propostas.append(
         (resumo, executar, linhas, k)) or {"proposta_pendente": resumo})
     bot._ENVIADOS.clear()
     fotos._RECEBIDAS.pop(TEL, None)
     ctx = SimpleNamespace(user=renan, db=db, telefone=TEL, automacao=False)
     return SimpleNamespace(db=db, renan=renan, dono=dono, ctx=ctx, enviados=enviados, propostas=propostas,
-                           saida=mundo_saida)
+                           saida=saida)
 
 
 def test_os_enderecos_sao_os_que_a_pessoa_disse_e_o_colega_e_so_da_mesma_empresa(mundo):
@@ -58,16 +77,25 @@ async def test_o_email_so_sai_com_o_sim_com_o_nome_dela_e_a_resposta_para_ela(mu
     assert r == {"proposta_pendente": "Enviar e-mail para joao@cliente.com, kewyn@splendor.test"} and mundo.enviados == []
     resumo, executar, linhas, k = mundo.propostas[0]
     assert k["confirmacao"] == "sim" and k["parte"] is None
-    # o resumo do SISTEMA traz o assunto e o texto INTEIRO, e diz para onde vai a resposta
-    assert linhas[0] == "Assunto: Visita de amanhã" and linhas[1] == "Texto:\nBom dia.\nA visita é amanhã às 9h."
-    assert "a resposta chega no seu e-mail, renan@splendor.test" in linhas[-1]
+    # o resumo do SISTEMA diz de QUAL endereço sai, o assunto e o texto INTEIRO
+    assert linhas == ["De: renan@caixa.test", "Assunto: Visita de amanhã", "Texto:\nBom dia.\nA visita é amanhã às 9h."]
     feito = await executar(mundo.db, mundo.renan, TEL)
-    assert feito == "✅ E-mail enviado para joao@cliente.com, kewyn@splendor.test. Assunto: Visita de amanhã."
-    m = mundo.enviados[0]
-    assert m["para"] == ["joao@cliente.com", "kewyn@splendor.test"] and m["responder_para"] == "renan@splendor.test"
-    assert m["de_nome"] == "Renan Marquezini (Gestão Solar)" and m["anexos"] == []
-    assert m["texto"].endswith("-- \nEnviado por Renan Marquezini, Splendor O&M, pelo assistente do Gestão Solar.")
-    assert m["texto"].startswith("Bom dia.\nA visita é amanhã às 9h.")
+    assert feito == ("✅ E-mail enviado de renan@caixa.test para joao@cliente.com, kewyn@splendor.test. "
+                     "Assunto: Visita de amanhã.")
+    assert mundo.enviados == [{"para": ["joao@cliente.com", "kewyn@splendor.test"], "assunto": "Visita de amanhã",
+                               "texto": "Bom dia.\nA visita é amanhã às 9h.", "anexos": []}]
+
+
+async def test_sem_a_conta_dela_ligada_nao_ha_proposta_nem_outro_remetente(mundo):
+    a = {"para": ["joao@cliente.com"], "assunto": "x", "texto": "y"}
+    mundo.saida["conta"] = {"configured": False, "from_addr": None}
+    r = await bot.enviar_email(mundo.ctx, a)
+    assert "Minha conta" in r["erro"] and mundo.propostas == []
+    # trocou a conta enquanto esperava o Sim: o resumo que ela leu não vale mais
+    mundo.saida["conta"] = {"configured": True, "from_addr": "renan@caixa.test"}
+    await bot.enviar_email(mundo.ctx, a)
+    mundo.saida["conta"] = {"configured": True, "from_addr": "outra@caixa.test"}
+    assert (await mundo.propostas[0][1](mundo.db, mundo.renan, TEL)).startswith("❌ Não enviei") and mundo.enviados == []
 
 
 async def test_o_que_falta_a_ia_pergunta_e_nada_e_proposto(mundo):
@@ -109,49 +137,34 @@ async def test_os_arquivos_do_chat_vao_anexados_e_o_que_nao_cabe_nao_sai_pela_me
     assert feito.startswith("❌ Não enviei: os anexos somam") and len(mundo.enviados) == 1
 
 
-async def test_o_desfecho_e_o_do_servidor_de_email_e_o_teto_do_dia_conta_so_o_que_saiu(mundo, monkeypatch):
+async def test_o_desfecho_e_o_do_meuplano_e_o_teto_do_dia_conta_so_o_que_saiu(mundo, monkeypatch):
     a = {"para": ["joao@cliente.com"], "assunto": "x", "texto": "y"}
     await bot.enviar_email(mundo.ctx, a)
     executar = mundo.propostas[0][1]
-    mundo.saida.update(resultado="erro_permanente", erro="o servidor de e-mail recusou o endereço")
-    assert await executar(mundo.db, mundo.renan, TEL) == "❌ O e-mail para joao@cliente.com NÃO saiu: o servidor de e-mail recusou o endereço."
-    mundo.saida.update(resultado="incerta", erro="e-mail: TimeoutError (PODE ter saído)")
-    assert "PODE ter saído" in await executar(mundo.db, mundo.renan, TEL)
-    assert bot._ENVIADOS == {}                                   # nenhum dos dois conta no teto
+    pedido = httpx.Request("POST", "http://mp.test")
+
+    def recusa(codigo, frase):
+        return httpx.HTTPStatusError("x", request=pedido, response=httpx.Response(codigo, json={"detail": frase}))
+
+    mundo.saida["erro"] = recusa(400, "E-mail inválido em Para.")
+    assert await executar(mundo.db, mundo.renan, TEL) == "❌ O e-mail para joao@cliente.com NÃO saiu: E-mail inválido em Para."
+    for erro in (recusa(502, "Falha ao enviar: Tempo esgotado"), httpx.ReadTimeout("x", request=pedido)):
+        mundo.saida["erro"] = erro
+        assert "PODE ter saído" in await executar(mundo.db, mundo.renan, TEL)
+    mundo.saida["erro"] = httpx.ConnectError("x", request=pedido)
+    assert "NÃO saiu" in await executar(mundo.db, mundo.renan, TEL)
+    # a rede do servidor falhou ANTES do envio (o DNS da KingHost): tenta de novo, e sem volta diz que NÃO saiu
+    monkeypatch.setattr(bot, "ESPERA_S", 0)
+    mundo.saida.update(erro=recusa(502, "Falha ao enviar: Rede indisponível para alcançar o servidor SMTP."), chamadas=0)
+    assert "NÃO saiu" in await executar(mundo.db, mundo.renan, TEL) and mundo.saida["chamadas"] == bot.TENTATIVAS
+    assert bot._ENVIADOS == {} and mundo.enviados == []
+    mundo.saida.update(chamadas=0, volta_em=2)
+    assert (await executar(mundo.db, mundo.renan, TEL)).startswith("✅") and len(mundo.enviados) == 1
+    bot._ENVIADOS.clear()
+    mundo.saida.update(erro=recusa(502, "Falha ao enviar: Tempo esgotado"), chamadas=0, volta_em=99)
+    assert "PODE ter saído" in await executar(mundo.db, mundo.renan, TEL) and mundo.saida["chamadas"] == 1   # nunca em dobro
+    assert bot._ENVIADOS == {}                                   # só conta no teto o que saiu
     monkeypatch.setattr(bot, "POR_DIA", 1)
-    mundo.saida.update(resultado="aceita", erro=None)
+    mundo.saida["erro"] = None
     assert (await executar(mundo.db, mundo.renan, TEL)).startswith("✅")
     assert "teto do dia" in (await bot.enviar_email(mundo.ctx, a))["erro"]
-
-
-async def test_a_mensagem_leva_o_nome_a_resposta_e_o_anexo(monkeypatch):
-    from app.core.config import get_settings
-    import smtplib
-    s = get_settings()
-    for k, v in (("gs_smtp_host", "smtp.test"), ("gs_smtp_porta", 587), ("gs_smtp_usuario", ""),
-                 ("gs_smtp_remetente", "Gestão Solar <bot@gestao.solar>")):
-        monkeypatch.setattr(s, k, v)
-    saiu = []
-
-    class Smtp:
-        def __init__(self, *a, **k): pass
-        def __enter__(self): return self
-        def __exit__(self, *a): pass
-        def starttls(self): pass
-        def send_message(self, m): saiu.append(m)
-
-    monkeypatch.setattr(smtplib, "SMTP", Smtp)
-    r = await canais.mandar_email(["a@x.com", "b@y.com"], "Laudo", "Segue.", "bot.1.abc", responder_para="renan@s.test",
-                                  de_nome="Renan (Gestão Solar)", anexos=[("Laudo.pdf", b"%PDF-1.4", "application/pdf")])
-    m = saiu[0]
-    assert r.resultado == "aceita" and m["To"] == "a@x.com, b@y.com" and m["Reply-To"] == "renan@s.test"
-    assert m["From"] == "\"Renan (Gestão Solar)\" <bot@gestao.solar>"
-    anexo = next(m.iter_attachments())
-    assert anexo.get_filename() == "Laudo.pdf" and anexo.get_content_type() == "application/pdf" and anexo.get_content() == b"%PDF-1.4"
-    # o tipo que o WhatsApp manda com parâmetro, o de texto e o que falta também viram anexo
-    await canais.mandar_email("a@x.com", "x", "y", "bot.1.d", anexos=[
-        ("a.csv", b"a;b", "text/csv; charset=utf-8"), ("b.bin", b"1", None)])
-    assert [x.get_content_type() for x in saiu.pop().iter_attachments()] == ["text/csv", "application/octet-stream"]
-    # como antes, para a Central e as automações: um endereço, sem nome nem resposta
-    await canais.mandar_email("c@z.com", "Aviso", "Texto", "auto.1.2")
-    assert saiu[1]["To"] == "c@z.com" and saiu[1]["From"] == "Gestão Solar <bot@gestao.solar>" and saiu[1]["Reply-To"] is None
