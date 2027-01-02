@@ -271,6 +271,13 @@ def _da_a_caixa(caixa, uid, mensagem):
     return True
 
 
+def test_o_numero_sai_como_se_le():
+    from app.services.caixa_pessoal import numero_legivel
+    assert numero_legivel("+5516988887777") == "+55 16 98888-7777"
+    assert numero_legivel("+551121103001") == "+55 11 2110-3001"        # fixo
+    assert numero_legivel("14155550100") == "+14155550100"               # de outro país: como veio
+
+
 def test_sem_sessao_ou_com_a_sessao_de_cliente_a_tela_nao_abre(http, cenario, caixa, helpdesk):
     for caminho in ("/api/tecnico/whatsapp/contatos", "/api/tecnico/whatsapp/assuntos"):
         assert http.get(caminho).status_code in (401, 403)
