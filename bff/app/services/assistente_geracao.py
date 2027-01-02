@@ -340,9 +340,13 @@ async def _irradiacao(ctx: Contexto, slugs: list[str], a: date, b: date) -> tupl
 async def listar_usinas(ctx: Contexto, a: dict) -> dict:
     if ctx.mw is None:
         raise Recusa("Não há usina com monitoramento liberada para você no Gestão Solar.")
+    frota = usinas_da_frota(ctx)
     return {"usinas": [{"nome": u["nome"], "potencia_kwp": _r(u["kwp"]), "inversores": u["inversores"],
                         "cidade": u["cidade"], "tem_estacao": u["estacao"],
                         "somente_monitoramento": bool(u.get("so_monitora"))} for u in ctx.usinas.values()],
+            # a conta feita: somando a lista, o modelo poria a potência da usina só acompanhada na carteira
+            "total": {"usinas": len(frota), "potencia_kwp": _r(sum(u["kwp"] or 0 for u in frota) or None)},
+            **fora_da_frota(ctx, (u["slug"] for u in frota)),
             # o dono, 04/12/2026 ("Matioli"): a micro usina não está nesta lista, e o bot respondia que não existia
             "micro_usinas": "As micro usinas (portais dos fabricantes: Tsun, Canadian, Solis) não estão nesta lista: "
                             "procure-as com procurar_consulta('micro usina <nome>')."}
@@ -863,6 +867,7 @@ async def grafico(ctx: Contexto, a: dict) -> dict:
             "menor": [mn[0], _arred(mn[1])],
             **(({"total_mwh": round(tot / 1000, 1)} if tot >= 10_000 else {"total": _arred(tot)}) if unid == "kWh"
                else {"media": _arred(tot / len(pts))}),
+            **({k: d[k] for k in ("fora_somente_monitoramento",) if k in d}),
             **({"aviso": "Dado velho do meuWatt: " + ", ".join(velhos) + ". Diga isso junto dos números."} if velhos else {}),
             "nota": "Comente com 1 a 3 números: o total (ou a média), o melhor e o pior; datas em dd/mm."}
 
@@ -1751,7 +1756,9 @@ def _f(nome, desc, props=None, req=None):
 
 
 FERRAMENTAS = {
-    "listar_usinas": (listar_usinas, _f("listar_usinas", "As usinas da pessoa com monitoramento (nome, kWp, estação).")),
+    "listar_usinas": (listar_usinas, _f("listar_usinas", "As usinas da pessoa com monitoramento (nome, kWp, estação). "
+        "Quantas são e a potência somada: use `total`, não some a lista. fora_somente_monitoramento = usinas só "
+        "acompanhadas, fora do total: diga quais são.")),
     "geracao": (geracao, _f("geracao", "Geração de UMA usina num período: energia, produtividade (kWh/kWp), PR, "
         "disponibilidade, esperado/perdido, melhor e pior dia, dia a dia, meses e RANKING dos inversores com desvio da "
         "mediana e as strings paradas de cada um (com o que ele geraria com elas). Período de hoje traz 'agora' (até o "
@@ -1860,6 +1867,7 @@ FERRAMENTAS = {
         {"usina": _USINA, "mes": {"type": "string", "description": "Mês fechado AAAA-MM (ou use inicio/fim)."},
          "inicio": _INI, "fim": _FIM})),
     "grafico": (grafico, _f("grafico", "Desenha e manda como IMAGEM: geracao_diaria, inversores, pr_diario, irradiacao "
-        "ou usinas (produtividade de todas).", {"usina": _USINA, "inicio": _INI, "fim": _FIM, "tipo": {"type": "string",
+        "ou usinas (produtividade de todas; fora_somente_monitoramento = as só acompanhadas, fora do gráfico: diga "
+        "quais são).", {"usina": _USINA, "inicio": _INI, "fim": _FIM, "tipo": {"type": "string",
         "enum": ["geracao_diaria", "inversores", "pr_diario", "irradiacao", "usinas"]}})),
 }

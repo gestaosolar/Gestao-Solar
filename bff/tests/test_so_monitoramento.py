@@ -20,7 +20,8 @@ class _Carteira(MeuWattFalso):
     marcadas = {"tiete"}
 
     async def usinas(self, token=None):
-        return [{**u, "monitoring_only": u["slug"] in self.marcadas} for u in await super().usinas()]
+        return [{**u, "total_capacity_kwp": {"pereiras": 16220.0, "tiete": 1500.0}.get(u["slug"]),
+                 "monitoring_only": u["slug"] in self.marcadas} for u in await super().usinas()]
 
 
 @pytest.fixture
@@ -57,6 +58,29 @@ ONTEM = {"inicio": (ger.hoje() - timedelta(days=1)).isoformat(), "fim": (ger.hoj
 async def test_a_lista_mostra_a_usina_e_diz_que_e_so_monitoramento(ctx):
     r = await ger.listar_usinas(await ctx(), {})
     assert {u["nome"]: u["somente_monitoramento"] for u in r["usinas"]} == {"UFV Pereiras": False, "UFV Tietê": True}
+
+
+async def test_o_total_da_carteira_vem_pronto_sem_a_marcada(ctx):
+    """"Quantos MW nós temos?": o modelo somava a lista, com a marcada dentro. O total vem feito, e diz quem ficou fora."""
+    r = await ger.listar_usinas(await ctx(), {})
+    assert r["total"] == {"usinas": 1, "potencia_kwp": 16220.0}
+    assert r["fora_somente_monitoramento"] == ["UFV Tietê"]
+    so_marcada = await ger.listar_usinas(await ctx(slugs=("tiete",)), {})
+    assert so_marcada["total"] == {"usinas": 1, "potencia_kwp": 1500.0}
+    assert "fora_somente_monitoramento" not in so_marcada
+
+
+async def test_o_grafico_das_usinas_diz_quem_ficou_fora(ctx, monkeypatch):
+    from app.clients import whatsapp
+
+    async def enviar(**k):
+        return {"ok": True}
+
+    monkeypatch.setattr(whatsapp, "enviar_conteudo", enviar)
+    monkeypatch.setattr(ger, "_desenhar", lambda *a: b"png")
+    r = await ger.grafico(await ctx(), {"tipo": "usinas", **ONTEM})
+    assert r["maior"][0] == "UFV Pereiras"
+    assert r["fora_somente_monitoramento"] == ["UFV Tietê"]
 
 
 async def test_perguntada_pelo_nome_ela_responde(ctx):
