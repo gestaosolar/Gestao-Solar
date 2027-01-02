@@ -1013,6 +1013,30 @@ class MeuPlanoClient:
         r = await self._req("POST", f"/api/v1/meuacesso/word/documentos/{doc_id}/alterar-ia", json={"pedido": pedido})
         return r.json()["job"]
 
+    #: Os tipos de assunto do help-desk de lá que recebem conversa de WhatsApp, com o nome que a pessoa lê.
+    HELPDESK = (("Garantia", "/api/v1/meuacesso/pipelines/global/garantia/containers"),
+                ("Pendência", "/api/v1/meuacesso/pipelines/global/pendencia/containers"),
+                ("Sinistro", "/api/v1/meuacesso/pipelines/global/sinistro/containers"),
+                ("Obra", "/api/v1/meuacesso/pipelines/global/servico_adicional/containers"))
+
+    async def assuntos_do_helpdesk(self) -> tuple[list[dict[str, Any]], list[str]]:
+        """Os assuntos do help-desk que ESTA pessoa enxerga (o token é o dela: a rota do funil devolve o que ela
+        alcança lá), e os tipos que não responderam. `id` é o que o help-desk recebe; `rotulo` é o que ela lê."""
+        import asyncio
+        respostas = await asyncio.gather(*(self._get(caminho) for _, caminho in self.HELPDESK), return_exceptions=True)
+        assuntos, falhas = [], []
+        for (tipo, _), dados in zip(self.HELPDESK, respostas):
+            if isinstance(dados, BaseException):
+                falhas.append(tipo)
+                continue
+            for c in (dados if isinstance(dados, list) else (dados.get("items") or [])):
+                numero = f"#{c['numero']} · " if c.get("numero") is not None else ""
+                usina = f" ({c['usina_name']})" if c.get("usina_name") else ""
+                assuntos.append({"id": int(c["id"]), "numero": c.get("numero"), "tipo": tipo, "titulo": c.get("title"),
+                                 "usina": c.get("usina_name"), "aberto": c.get("status") != "CONCLUIDO",
+                                 "rotulo": f"{tipo} {numero}{c.get('title') or ''}{usina}"})
+        return assuntos, falhas
+
     async def funil_de_servicos_adicionais(self) -> dict[str, Any]:
         """O funil global de Serviços Adicionais (`{id, name, …}`): onde nasce o serviço da usina sem cadastro."""
         return await self._get("/api/v1/meuacesso/pipelines/global/servico_adicional")

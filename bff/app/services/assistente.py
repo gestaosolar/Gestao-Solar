@@ -2535,7 +2535,7 @@ async def _atender(evento: dict) -> None:
         # sistema ficam. A mensagem da pessoa, se trata de acesso, passa pela máscara do assunto (avaliação 27).
         assunto = (ctx is not None and ctx.credencial) or _e_de_credencial(seguro) or _e_de_credencial(livre)
         # A caixa pessoal (01/12/2026) também: o que a IA repassa de lá é só da pessoa.
-        omitir = bool(livre) and (assunto or (ctx is not None and bool({"manutencao", "minha_caixa"} & set(ctx.ferramentas))))
+        omitir = bool(livre) and (assunto or (ctx is not None and bool({"manutencao", "minha_caixa", "liberar_conversa"} & set(ctx.ferramentas))))
         resposta_log = RESPOSTA_OMITIDA + resposta[len(livre):] if omitir else resposta
         _gravar_conversa(conv, historico, revelados, digitados)
         conv.gs_user_id = user.id

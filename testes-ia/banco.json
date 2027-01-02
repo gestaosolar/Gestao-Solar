@@ -3632,6 +3632,27 @@
   "origem": "caixa pessoal 02/01/2027"
  },
  {
+  "frase": "As mensagens do João da Huawei devem ingressar o help-desk da garantia 1729",
+  "espera": [
+   "liberar_conversa"
+  ],
+  "origem": "caixa pessoal 02/01/2027 (o Renan: as mensagens do fulano tal devem ingressar o help-desk xyz)"
+ },
+ {
+  "frase": "Para de mandar as mensagens do João da Huawei para o help-desk",
+  "espera": [
+   "liberar_conversa"
+  ],
+  "origem": "caixa pessoal 02/01/2027 (o Renan: as mensagens do fulano tal devem ingressar o help-desk xyz)"
+ },
+ {
+  "frase": "Libera o 16 98888-7777 do meu WhatsApp para a pendência da cerca",
+  "espera": [
+   "liberar_conversa"
+  ],
+  "origem": "caixa pessoal 02/01/2027 (o Renan: as mensagens do fulano tal devem ingressar o help-desk xyz)"
+ },
+ {
   "frase": "Onde eu adiciono as fotos no check-list?",
   "espera": [
    "manutencao"

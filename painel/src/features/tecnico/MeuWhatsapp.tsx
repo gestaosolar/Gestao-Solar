@@ -15,19 +15,29 @@
  * "Onboarding WhatsApp Business app users"; até a versão 4 do Embedded Signup, sem ele a Meta só cadastra
  * número novo). A janela NÃO mostra uma opção: a pessoa digita o número que já usa no WhatsApp Business e a
  * Meta segue sozinha para a confirmação no celular. Volta o evento `FINISH_WHATSAPP_BUSINESS_APP_ONBOARDING`.
+ *
+ * **Por padrão o sistema não lê nada** (o Renan, 02/01/2027: "o usuário só fala o que pode ser lido pelo sistema").
+ * Com o número conectado, a tela lista os contatos e a pessoa escolhe, em cada um, o assunto do help-desk do
+ * meuPlano para onde as mensagens dele passam a ir (`OQueOSistemaLe`). A mensagem de contato não liberado não é
+ * guardada no servidor. O mesmo se faz pelo bot ("as mensagens do Fulano entram no help-desk tal").
  */
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 
-import { Aviso, Cartao, Carregando, Erro, Pagina, Selo, Vazio } from '@/components/base'
+import { Aviso, Cartao, Carregando, Erro, Pagina, Selo, SeletorComBusca, Vazio } from '@/components/base'
 import {
+  assuntosDoHelpdesk,
   conectarMeuWhatsapp,
+  contatosDoMeuWhatsapp,
   desconectarMeuWhatsapp,
   euTecnico,
+  liberarContatoDoWhatsapp,
   meuWhatsapp,
+  type AssuntoDoHelpdesk,
   type ConexaoWhatsappIn,
   type ContaWhatsapp,
+  type ContatoDoWhatsapp,
   type MeuWhatsapp as Config,
 } from '@/features/api'
 import { mensagemDeErro } from '@/lib/api'
@@ -174,7 +184,7 @@ function Guia({ aberto }: { aberto: boolean }) {
   return (
     <details open={aberto} className="text-sm text-rotulo">
       <summary className="text-forte font-semibold cursor-pointer">
-        Como funciona: passo a passo, o que o sistema vê e como desconectar
+        Como funciona: passo a passo, o que o sistema lê e como desconectar
       </summary>
       <div className="grid gap-4 mt-3">
         <section>
@@ -204,7 +214,8 @@ function Guia({ aberto }: { aberto: boolean }) {
             </li>
             <li>
               No celular, o WhatsApp Business pede a confirmação e pergunta se você quer compartilhar o histórico
-              das conversas. Compartilhar é opcional.
+              das conversas. É opcional: o sistema não guarda esse histórico, só usa os números para montar a sua
+              lista de contatos.
             </li>
             <li>A janela fecha e o número aparece aqui como Conectado.</li>
           </ol>
@@ -212,29 +223,33 @@ function Guia({ aberto }: { aberto: boolean }) {
         <section>
           <p className="text-forte font-semibold">3. O que muda no seu dia a dia</p>
           <p className="mt-1">
-            Nada no celular: você continua usando o WhatsApp Business normalmente, e as conversas aparecem nos dois
-            lugares. Abra o aplicativo no celular pelo menos a cada 14 dias; parado por mais tempo, a Meta
-            desconecta o número daqui. Conversas em grupo não entram. Pelo sistema, a regra da Meta: você responde
-            até 24 h depois da última mensagem do contato; passado isso, responda pelo celular.
+            Nada no celular: você continua usando o WhatsApp Business normalmente. Abra o aplicativo no celular
+            pelo menos a cada 14 dias; parado por mais tempo, a Meta desconecta o número daqui. Conversas em grupo
+            não entram.
           </p>
         </section>
         <section>
-          <p className="text-forte font-semibold">4. O que o sistema passa a ter, e quem vê</p>
+          <p className="text-forte font-semibold">4. O que o sistema lê, e quem vê</p>
           <ul className="grid gap-1 mt-1 list-disc pl-5">
             <li>
-              As mensagens novas, recebidas e enviadas (também as que você manda pelo celular) e, se você aceitou,
-              o histórico recente.
+              <span className="text-forte">Por padrão, nada.</span> A mensagem de um contato que você não liberou
+              não é guardada no servidor: não há o que ler, nem para o gerente, nem para o administrador da
+              empresa, nem para a plataforma. Fica só o nome e o número dos seus contatos, para você escolher na
+              lista acima.
             </li>
             <li>
-              <span className="text-forte">Só você vê.</span> Fica guardado cifrado com uma chave só sua, guardada no servidor. Ninguém mais
-              lê, por nenhuma tela, aplicativo, bot ou conector: nem o gerente, nem o administrador da empresa, nem a
-              plataforma.
+              <span className="text-forte">Você libera contato por contato</span>, escolhendo o assunto do
+              help-desk do meuPlano (uma garantia, uma pendência, um sinistro, uma obra). A partir daí as
+              mensagens desse contato, recebidas e enviadas, entram no assunto e ficam visíveis para quem vê o
+              assunto. O que chegou antes de liberar não entra.
             </li>
             <li>
-              Você usa quando quiser, sempre por escolha sua, num assunto do help-desk do meuPlano: salvar uma
-              mensagem, ou ligar uma conversa (entra o que já houve e cada mensagem nova, até você desligar). O que
-              entra no assunto fica visível para quem vê o assunto. Também pode perguntar ao assistente sobre as suas
-              conversas: a IA lê na hora, só para responder a você, e o texto não fica no registro do bot.
+              Tirar a liberação (escolha "O sistema não lê") para o envio e apaga o que o sistema guardava da
+              conversa. O que já entrou no assunto do help-desk continua lá.
+            </li>
+            <li>
+              Dá para fazer o mesmo pelo assistente no WhatsApp: "as mensagens do Fulano entram no help-desk da
+              garantia tal". Ele mostra o resumo e só faz com o seu Sim.
             </li>
           </ul>
         </section>
@@ -242,8 +257,7 @@ function Guia({ aberto }: { aberto: boolean }) {
           <p className="text-forte font-semibold">5. Desconectar</p>
           <p className="mt-1">
             Pelo botão Desconectar no cartão do número, aqui. Desligando pelo WhatsApp Business no celular, o número
-            também sai daqui sozinho. O texto do que já chegou continua guardado, cifrado, só para você; fotos,
-            vídeos e documentos só se abrem enquanto o número está conectado.
+            também sai daqui sozinho. O que já entrou nos assuntos do help-desk continua lá; nada novo chega.
           </p>
         </section>
       </div>
@@ -275,7 +289,7 @@ export function MeuWhatsapp() {
   return (
     <Pagina
       titulo={tecnico ? 'Conexões' : 'Meu WhatsApp'}
-      apoio="O seu WhatsApp Business no Gestão Solar: continua no celular, e só você vê as conversas"
+      apoio="O seu WhatsApp Business no Gestão Solar: continua no celular, e o sistema só lê os contatos que você liberar"
     >
       {wa.isLoading || eu.isLoading ? (
         <Carregando />
@@ -310,6 +324,8 @@ export function MeuWhatsapp() {
           ) : (
             (wa.data?.contas ?? []).map((c) => <Conta key={c.phone_number_id} conta={c} />)
           )}
+
+          {conectadas.length > 0 ? <OQueOSistemaLe /> : null}
 
           {conectadas.length === 0 ? (
             <Cartao className="p-5">
@@ -403,6 +419,161 @@ function Conta({ conta }: { conta: ContaWhatsapp }) {
         </div>
       ) : null}
       {desconectar.error ? <Erro className="mt-3">{mensagemDeErro(desconectar.error)}</Erro> : null}
+    </Cartao>
+  )
+}
+
+// ── o que o sistema pode ler: por contato, e só o que a pessoa liberar ──────────
+
+const NAO_LE = 'O sistema não lê'
+/** Quantos contatos não liberados a lista mostra de uma vez; o resto se acha pela busca. */
+const POR_VEZ = 30
+
+const semAcento = (s: string) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
+
+function OQueOSistemaLe() {
+  const qc = useQueryClient()
+  const contatos = useQuery({ queryKey: ['tecnico', 'whatsapp', 'contatos'], queryFn: contatosDoMeuWhatsapp })
+  const assuntos = useQuery({ queryKey: ['tecnico', 'whatsapp', 'assuntos'], queryFn: assuntosDoHelpdesk })
+  const [busca, setBusca] = useState('')
+  const [numero, setNumero] = useState('')
+  const [assuntoDoNumero, setAssuntoDoNumero] = useState<string | null>(null)
+
+  const liberar = useMutation({
+    mutationFn: liberarContatoDoWhatsapp,
+    onSuccess: () => {
+      setNumero('')
+      setAssuntoDoNumero(null)
+      return qc.invalidateQueries({ queryKey: ['tecnico', 'whatsapp', 'contatos'] })
+    },
+  })
+
+  const lista = contatos.data ?? []
+  const liberados = lista.filter((c) => c.assunto_id)
+  const termos = semAcento(busca).split(/\s+/).filter(Boolean)
+  const digitos = busca.replace(/\D/g, '')
+  const achados = useMemo(
+    () =>
+      lista.filter(
+        (c) =>
+          !c.assunto_id &&
+          (termos.length === 0 ||
+            termos.every((t) => semAcento(c.nome ?? '').includes(t)) ||
+            (digitos.length >= 3 && c.contato.includes(digitos))),
+      ),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [contatos.data, busca],
+  )
+
+  /** As opções do seletor: os assuntos abertos e, sempre, o que o contato já usa (mesmo concluído ou sem nome agora). */
+  const opcoesPara = (atual: string | null) => {
+    const todos: AssuntoDoHelpdesk[] = assuntos.data?.assuntos ?? []
+    const opcoes = todos.filter((a) => a.aberto || a.id === atual).map((a) => ({ valor: a.id, rotulo: a.rotulo }))
+    if (atual && !opcoes.some((o) => o.valor === atual)) {
+      opcoes.unshift({ valor: atual, rotulo: 'Um assunto do help-desk que não consegui ler agora' })
+    }
+    return opcoes
+  }
+
+  const linha = (c: ContatoDoWhatsapp) => (
+    <li key={`${c.phone_number_id}:${c.contato}`} className="grid gap-2 sm:grid-cols-2 sm:items-center py-3">
+      <div className="min-w-0">
+        <p className="text-forte break-words">{c.nome ?? 'Sem nome na agenda'}</p>
+        <p className="text-sm text-rotulo">{c.numero}</p>
+      </div>
+      <SeletorComBusca
+        rotulo={`Help-desk para ${c.nome ?? c.numero}`}
+        valor={c.assunto_id}
+        opcoes={opcoesPara(c.assunto_id)}
+        vazio={NAO_LE}
+        desligado={liberar.isPending}
+        aoEscolher={(assunto_id) => liberar.mutate({ contato: c.contato, phone_number_id: c.phone_number_id, assunto_id })}
+      />
+    </li>
+  )
+
+  return (
+    <Cartao className="p-5">
+      <p className="text-forte font-semibold">O que o sistema pode ler</p>
+      <p className="text-sm text-rotulo mt-1">
+        Por padrão, nada. Escolha, em cada contato, o assunto do help-desk do meuPlano para onde as mensagens dele
+        passam a ir. Vale a partir da escolha: o que chegou antes não entra, e a mensagem de contato não liberado
+        não é guardada.
+      </p>
+
+      {assuntos.data?.aviso ? <Aviso>{assuntos.data.aviso}</Aviso> : null}
+      {assuntos.error ? <Erro className="mt-3">{mensagemDeErro(assuntos.error)}</Erro> : null}
+      {liberar.error ? <Erro className="mt-3">{mensagemDeErro(liberar.error)}</Erro> : null}
+
+      {contatos.isLoading ? (
+        <Carregando texto="Carregando os seus contatos…" />
+      ) : contatos.error ? (
+        <Erro className="mt-3">{mensagemDeErro(contatos.error)}</Erro>
+      ) : (
+        <>
+          <p className="rotulo-secao mt-5">Liberados ({liberados.length})</p>
+          {liberados.length === 0 ? (
+            <p className="text-sm text-rotulo mt-2">Nenhum contato liberado: o sistema não lê nada do seu WhatsApp.</p>
+          ) : (
+            <ul className="divide-y divide-borda">{liberados.map(linha)}</ul>
+          )}
+
+          <p className="rotulo-secao mt-5">Liberar um contato</p>
+          <input
+            className="campo mt-2"
+            placeholder="Buscar pelo nome ou pelo número"
+            aria-label="Buscar contato pelo nome ou pelo número"
+            value={busca}
+            onChange={(e) => setBusca(e.target.value)}
+          />
+          {lista.length === 0 ? (
+            <p className="text-sm text-rotulo mt-3">
+              A lista ainda está vazia: ela se forma com a agenda do celular (enviada pela Meta na conexão) e com
+              quem escrever para você. Enquanto isso, libere pelo número, logo abaixo.
+            </p>
+          ) : achados.length === 0 ? (
+            <p className="text-sm text-rotulo mt-3">Nenhum contato com esse nome ou número. Libere pelo número, logo abaixo.</p>
+          ) : (
+            <>
+              <ul className="divide-y divide-borda">{achados.slice(0, POR_VEZ).map(linha)}</ul>
+              {achados.length > POR_VEZ ? (
+                <p className="text-sm text-rotulo mt-2">
+                  Mostrando {POR_VEZ} de {achados.length.toLocaleString('pt-BR')} contatos. Busque pelo nome ou pelo
+                  número para achar os outros.
+                </p>
+              ) : null}
+            </>
+          )}
+
+          <p className="rotulo-secao mt-5">Liberar pelo número</p>
+          <div className="grid gap-2 sm:grid-cols-2 mt-2">
+            <input
+              className="campo"
+              placeholder="Número com DDD: (16) 98888-7777"
+              aria-label="Número do contato, com DDD"
+              inputMode="tel"
+              value={numero}
+              onChange={(e) => setNumero(e.target.value)}
+            />
+            <SeletorComBusca
+              rotulo="Help-desk para o número digitado"
+              valor={assuntoDoNumero}
+              opcoes={opcoesPara(null)}
+              vazio="Escolha o help-desk"
+              aoEscolher={setAssuntoDoNumero}
+            />
+          </div>
+          <div className="flex justify-end mt-3">
+            <button
+              className="btn-primario"
+              disabled={numero.replace(/\D/g, '').length < 10 || !assuntoDoNumero || liberar.isPending}
+              onClick={() => liberar.mutate({ contato: numero, assunto_id: assuntoDoNumero })}
+            >
+              {liberar.isPending ? 'Salvando…' : 'Liberar'}
+            </button>
+          </div>
+        </>
+      )}
     </Cartao>
   )
 }

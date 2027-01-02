@@ -808,27 +808,41 @@ logs de acessos de cada pessoa". O plano inteiro está no documento "Plano Casa 
   voltas de quem chama (lá não existe `de`). Para conferir as fichas do meuWatt, leia com a chave do meuPlano, ou com a
   do próprio meuWatt e `de=todas` no `GET …/usinas/{gs}/fichas`, e vice-versa; lista vazia com a própria chave não quer
   dizer que nada foi gravado.
-- **A caixa pessoal do WhatsApp** (01/12/2026; no BFF `services/caixa_pessoal.py`, `api/v1/interno_caixa.py`,
-  `gs_caixa_ligacoes`, migração `c9e1a3b5d7f0`; no gateway `whatsapp/gateway/services/caixa.py`,
-  `whatsapp/gateway/core/cripto.py`, migração `f4a6c8e0b2d4`; contrato em `docs/CONTRATO_SISTEMAS.md`, "A caixa pessoal
-  do WhatsApp", e `docs/PLANO_WHATSAPP_TECNICOS.md` §10): o número de cada pessoa é só dela. O que passa por um número
-  de `wa_contas` é guardado no gateway CIFRADO com a chave da pessoa (`cripto.cifrar_da_pessoa`), e ⛔ nunca vai ao bot
-  (`/evento`), ao "digitando", à cópia crua (`ENCAMINHAR_URLS`), à trilha de status nem à saúde. As rotas
-  `/api/v1/interno/caixa/*` (conversas, mensagens, publicar, ligações, enviar, mídia) são SÓ do meuPlano (o help-desk)
-  e exigem a sessão do passe da PRÓPRIA pessoa em `X-Sessao-GS`, sem a transição dos 60 dias; nenhuma rota aceita o id
-  de outra pessoa, e gerente, admin, outro sistema ou sem sessão recebem o mesmo 404 (há teste de vazamento dos dois
-  lados: `bff/tests/test_caixa_pessoal.py`, `whatsapp/tests/test_caixa.py`). Tela "Meu WhatsApp" no oem-gs para
-  qualquer pessoa da empresa, o gerente também (`painel/src/features/tecnico/MeuWhatsapp.tsx`). No bot, `minha_caixa`
-  (`services/assistente_caixa.py`) procura só na caixa de quem fala, e o turno fica fora do Log e da cópia do gateway.
-  **Coexistência, agenda e busca** (02/01/2027, a 1ª conexão real, a do Renan): o `FB.login` pede
+- **A caixa pessoal do WhatsApp** (01/12/2026; por contato liberado desde 02/01/2027; no BFF
+  `services/caixa_pessoal.py`, `api/v1/interno_caixa.py`, `api/v1/tecnico.py`, `gs_caixa_ligacoes`; no gateway
+  `whatsapp/gateway/services/caixa.py`, `whatsapp/gateway/core/cripto.py`, `wa_caixa_contatos`; contrato em
+  `docs/CONTRATO_SISTEMAS.md`, "A caixa pessoal do WhatsApp"): o número de cada pessoa é só dela. ⛔ **Por padrão o
+  sistema não lê NADA** (o dono, 02/01/2027: "o usuário só fala o que pode ser lido pelo sistema, seja clicando na tela
+  de permissões do whats ou indicando via bot: as mensagens do fulano tal devem ingressar o help-desk xyz"; e sobre o
+  resto: "nem eu adm devo conseguir [ler] … não deveria ter como mesmo"). Por isso a mensagem de contato NÃO liberado
+  NÃO É GUARDADA: `caixa.antes_de_guardar` a tira do evento antes do primeiro INSERT do evento cru (não toca o disco),
+  `recebimento._na_caixa_se_pessoal` confere de novo, e fica só o número e o nome do contato (`ContatoDaCaixa`, o nome
+  cifrado), para ela o achar na lista. Não alargue: nenhuma rota, busca ou "cópia para depois" guarda conteúdo de
+  contato não liberado; se o filtro falha, nada do número pessoal é guardado.
+  A pessoa LIBERA um contato para UM assunto do help-desk do meuPlano (garantia, pendência, sinistro ou obra; os que o
+  token pessoal DELA lista: `caixa_pessoal.assuntos`; a rota do help-desk de lá não confere quem manda, quem confere
+  é `caixa_pessoal.liberar`): na tela oem-gs › Meu WhatsApp (`OQueOSistemaLe` em
+  `painel/src/features/tecnico/MeuWhatsapp.tsx`: a lista de contatos com o seletor de help-desk em cada um, e liberar
+  pelo número), pelo bot (`liberar_conversa` em `services/assistente_caixa.py`, com o Sim) ou pela tela do help-desk
+  do meuPlano (`PUT /interno/caixa/ligacoes`). Vale dali em diante: o que chegou antes não existe. A conversa liberada
+  fica no gateway cifrada com a chave da pessoa (`cripto.cifrar_da_pessoa`) e cada mensagem é empurrada ao assunto;
+  ⛔ nunca vai ao bot (`/evento`), ao "digitando", à cópia crua (`ENCAMINHAR_URLS`), à trilha de status nem à saúde.
+  Tirar a liberação apaga do gateway o que ele guardava do contato; o que já entrou no assunto fica lá. A ligação
+  (`gs_caixa_ligacoes.wa_id`) guarda a CHAVE do contato (o telefone normalizado, `caixa.chave`), que o aviso do
+  gateway manda em `contato`: a Meta entrega a mesma pessoa com o `wa_id` sem o nono dígito. Cada liberação entra no
+  Registro de acessos. As rotas `/api/v1/interno/caixa/*` são SÓ do meuPlano e exigem a sessão do passe da PRÓPRIA
+  pessoa em `X-Sessao-GS`; nenhuma rota aceita o id de outra pessoa, e gerente, admin, outro sistema ou sem sessão
+  recebem o mesmo 404 (testes de vazamento dos dois lados: `bff/tests/test_caixa_pessoal.py`,
+  `whatsapp/tests/test_caixa.py`). No bot, `minha_caixa` procura só nas conversas liberadas de quem fala, e o turno
+  fica fora do Log e da cópia do gateway.
+  **Coexistência e agenda** (02/01/2027, a 1ª conexão real, a do Renan): o `FB.login` pede
   `featureType: 'whatsapp_business_app_onboarding'` e o evento de volta só garante a conta (`waba_id`; o gateway acha
-  o número único dela). O histórico (6 meses) vem SÓ com o número do contato; o nome vem pela agenda do celular
-  (`smb_app_state_sync`), guardada cifrada em `wa_caixa_contatos` (`ContatoDaCaixa`, migração `a9c1e3f5b7d2`) e que
-  vale mais que o nome do perfil. ⛔ A Meta manda a agenda inteira UMA vez, na conexão (depois só o contato criado,
-  editado ou apagado); quem conectou antes de 02/01/2027 só a recebe desconectando e conectando de novo.
-  `GET /interno/caixa/{id}/buscar` (`caixa.buscar`) procura na caixa INTEIRA por contato (nome ou número) e por
-  palavras, abrindo mensagem por mensagem (64 mil em ~6 s), e devolve `tem_mais` quando o limite corta; é o que o
-  `minha_caixa` usa. Contato sem conversa com aquele nome: as palavras valem na caixa inteira, e o bot diz isso.
+  o número único dela). A agenda do celular (`smb_app_state_sync`) dá o NOME dos contatos da lista; ⛔ a Meta a manda
+  inteira UMA vez, na conexão (depois só o contato criado, editado ou apagado): quem conectou antes de 02/01/2027 só a
+  recebe desconectando e conectando de novo. O histórico (`history`) só serve para pôr os números na lista: o
+  conteúdo é descartado, salvo o de contato já liberado. Limite que não se elimina: a Meta entrega a mensagem ao
+  webhook em texto aberto; o que não é guardado não se lê depois, mas quem alterasse o programa do servidor poderia
+  capturar o que chegasse dali em diante.
 - **O aviso de parada é instantâneo** (o dono, 21/11/2026: "preciso que as notificações de desligamentos sejam
   instantâneas"; `api/v1/meuwatt_webhook.py`): quem confirma a parada é o meuWatt, e o
   `src/integrations/paradas_webhook.py` do mw-api (o mesmo que avisa o meuPlano) chama

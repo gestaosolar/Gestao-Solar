@@ -6,7 +6,7 @@
  */
 
 import { AlertTriangle, Check, Loader2, X } from 'lucide-react'
-import type { ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 
 /* ------------------------------------------------------------------ layout */
 
@@ -173,6 +173,116 @@ export function Seletor({
       <select {...props} id={id} className={`campo ${props.className ?? ''}`}>
         {children}
       </select>
+    </div>
+  )
+}
+
+/**
+ * Lista suspensa COM BUSCA, para a lista que cresce (regra da casa: escolha é seletor; com busca acima de ~10
+ * itens). O fechado mostra o escolhido inteiro, quebrando linha (texto nunca é cortado); aberto, um campo de busca
+ * e as opções. `vazio` é o rótulo da opção "nenhum" (valor `null`), sempre a primeira.
+ */
+export function SeletorComBusca({
+  rotulo,
+  valor,
+  opcoes,
+  vazio,
+  aoEscolher,
+  desligado = false,
+}: {
+  rotulo: string
+  valor: string | null
+  opcoes: { valor: string; rotulo: string }[]
+  vazio: string
+  aoEscolher: (valor: string | null) => void
+  desligado?: boolean
+}) {
+  const [aberto, setAberto] = useState(false)
+  const [busca, setBusca] = useState('')
+  const raiz = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    if (!aberto) return
+    const fora = (e: MouseEvent) => {
+      if (raiz.current && !raiz.current.contains(e.target as Node)) setAberto(false)
+    }
+    const tecla = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setAberto(false)
+    }
+    document.addEventListener('mousedown', fora)
+    document.addEventListener('keydown', tecla)
+    return () => {
+      document.removeEventListener('mousedown', fora)
+      document.removeEventListener('keydown', tecla)
+    }
+  }, [aberto])
+  const semAcento = (s: string) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
+  const termos = semAcento(busca).split(/\s+/).filter(Boolean)
+  const visiveis = opcoes.filter((o) => termos.every((t) => semAcento(o.rotulo).includes(t)))
+  const escolhida = opcoes.find((o) => o.valor === valor)
+  const escolher = (v: string | null) => {
+    setAberto(false)
+    setBusca('')
+    if (v !== valor) aoEscolher(v)
+  }
+  return (
+    <div className="relative" ref={raiz}>
+      <button
+        type="button"
+        className="campo h-auto min-h-11 py-2 text-left flex items-center justify-between gap-2 disabled:opacity-40"
+        aria-haspopup="listbox"
+        aria-expanded={aberto}
+        aria-label={rotulo}
+        disabled={desligado}
+        onClick={() => setAberto((a) => !a)}
+      >
+        <span className={`break-words min-w-0 ${escolhida ? 'text-forte' : 'text-rotulo'}`}>
+          {escolhida ? escolhida.rotulo : vazio}
+        </span>
+        <span aria-hidden className="text-fraco shrink-0">▾</span>
+      </button>
+      {aberto ? (
+        <div className="absolute z-40 left-0 right-0 mt-1 bg-[#090E26] border border-borda rounded-campo shadow-xl">
+          <div className="p-2 border-b border-borda">
+            <input
+              autoFocus
+              className="campo h-10"
+              placeholder="Buscar…"
+              aria-label={`Buscar em ${rotulo}`}
+              value={busca}
+              onChange={(e) => setBusca(e.target.value)}
+            />
+          </div>
+          <ul role="listbox" aria-label={rotulo} className="max-h-72 overflow-y-auto py-1">
+            <li>
+              <button
+                type="button"
+                role="option"
+                aria-selected={valor === null}
+                className="w-full text-left px-3.5 py-2 text-sm text-rotulo hover:bg-superficie-alta"
+                onClick={() => escolher(null)}
+              >
+                {vazio}
+              </button>
+            </li>
+            {visiveis.map((o) => (
+              <li key={o.valor}>
+                <button
+                  type="button"
+                  role="option"
+                  aria-selected={o.valor === valor}
+                  className={`w-full text-left px-3.5 py-2 text-sm break-words hover:bg-superficie-alta ${
+                    o.valor === valor ? 'text-ambar' : 'text-corpo'
+                  }`}
+                  onClick={() => escolher(o.valor)}
+                >
+                  {o.rotulo}
+                </button>
+              </li>
+            ))}
+            {visiveis.length === 0 ? <li className="px-3.5 py-2 text-sm text-fraco">Nada encontrado.</li> : null}
+          </ul>
+        </div>
+      ) : null}
     </div>
   )
 }

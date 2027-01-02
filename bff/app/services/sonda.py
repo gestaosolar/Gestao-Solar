@@ -786,6 +786,16 @@ MEUPLANO: list[Rota] = [
          "O que a pasta do Google Drive tem (fotos, vídeos, documentos), antes do Sim do relatório da usina sem cadastro",
          essencial=False, sonda=False,
          nao_sondada_porque="Precisa do link de uma pasta: o bot lê quando a pessoa manda a pasta."),
+    # Os assuntos do help-desk para onde a pessoa manda a conversa do WhatsApp que ela liberou (Meu WhatsApp e bot).
+    # Lidos com o token DELA; sem eles, o seletor de help-desk abre vazio.
+    Rota("mp.helpdesk_garantias", "GET", "/api/v1/meuacesso/pipelines/global/garantia/containers",
+         "As garantias no seletor de help-desk do Meu WhatsApp", essencial=False),
+    Rota("mp.helpdesk_pendencias", "GET", "/api/v1/meuacesso/pipelines/global/pendencia/containers",
+         "As pendências no seletor de help-desk do Meu WhatsApp", essencial=False),
+    Rota("mp.helpdesk_sinistros", "GET", "/api/v1/meuacesso/pipelines/global/sinistro/containers",
+         "Os sinistros no seletor de help-desk do Meu WhatsApp", essencial=False),
+    Rota("mp.helpdesk_obras", "GET", "/api/v1/meuacesso/pipelines/global/servico_adicional/containers",
+         "As obras no seletor de help-desk do Meu WhatsApp", essencial=False),
     Rota("mp.pipeline_global", "GET", "/api/v1/meuacesso/pipelines/global/servico_adicional",
          "O funil de Serviços Adicionais, onde nasce o serviço da usina sem cadastro", essencial=False),
     Rota("mp.criar_container", "POST", "/api/v1/meuacesso/pipelines/{pipeline_id}/containers",

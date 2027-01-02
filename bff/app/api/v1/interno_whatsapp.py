@@ -115,6 +115,8 @@ class AvisoDaCaixa(BaseModel):
     gs_user_id: int
     phone_number_id: str
     wa_id: str
+    #: a chave do contato na caixa (o telefone normalizado); o gateway de antes de 02/01/2027 não mandava
+    contato: str | None = None
 
 
 class AvisosDaCaixaIn(BaseModel):

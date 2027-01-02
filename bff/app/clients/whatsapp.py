@@ -289,6 +289,17 @@ async def caixa_buscar(gs_user_id: int, *, palavras: str = "", contato: str = ""
                       params={"palavras": palavras, "contato": contato, "limite": limite})
 
 
+async def caixa_contatos(gs_user_id: int) -> list[dict[str, Any]]:
+    """Os contatos do WhatsApp dela (número, nome, liberado ou não). Sem conteúdo: o do não liberado nem existe."""
+    return await _req("GET", f"/interno/caixa/{int(gs_user_id)}/contatos")
+
+
+async def caixa_liberar(gs_user_id: int, contato: str, liberado: bool, phone_number_id: str | None = None) -> dict[str, Any]:
+    """Ela libera (ou tira a liberação de) um contato. Tirar apaga do gateway o que estava guardado dele."""
+    return await _req("PUT", f"/interno/caixa/{int(gs_user_id)}/contatos",
+                      json={"contato": contato, "liberado": liberado, "phone_number_id": phone_number_id})
+
+
 async def caixa_ler(gs_user_id: int, ids: list[int]) -> list[dict[str, Any]]:
     return await _req("POST", f"/interno/caixa/{int(gs_user_id)}/ler", json={"ids": ids})
 

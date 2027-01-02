@@ -1425,6 +1425,32 @@ export const conectarMeuWhatsapp = (dados: ConexaoWhatsappIn) =>
 export const desconectarMeuWhatsapp = (phoneNumberId: string) =>
   apiTecnico.delete(`/whatsapp/${encodeURIComponent(phoneNumberId)}`)
 
+// ── O que o sistema pode ler do WhatsApp pessoal: por contato, e só o que a pessoa liberar (02/01/2027) ──────
+
+/** Um contato do WhatsApp da pessoa. `assunto_id` nulo = o sistema não lê (nem guarda) nada dele. */
+export type ContatoDoWhatsapp = {
+  phone_number_id: string
+  /** A chave do contato: o telefone normalizado. */
+  contato: string
+  /** O número como se lê: +55 16 98888-7777. */
+  numero: string
+  nome: string | null
+  assunto_id: string | null
+}
+
+/** Um assunto do help-desk do meuPlano que ESTA pessoa enxerga; o `rotulo` vem pronto do servidor. */
+export type AssuntoDoHelpdesk = { id: string; rotulo: string; aberto: boolean }
+
+export const contatosDoMeuWhatsapp = () =>
+  apiTecnico.get<ContatoDoWhatsapp[]>('/whatsapp/contatos').then((r) => r.data)
+
+export const assuntosDoHelpdesk = () =>
+  apiTecnico.get<{ assuntos: AssuntoDoHelpdesk[]; aviso: string | null }>('/whatsapp/assuntos').then((r) => r.data)
+
+/** Libera o contato para um assunto do help-desk; `assunto_id` nulo tira a liberação. */
+export const liberarContatoDoWhatsapp = (dados: { contato: string; phone_number_id?: string | null; assunto_id: string | null }) =>
+  apiTecnico.put<ContatoDoWhatsapp>('/whatsapp/contatos', dados).then((r) => r.data)
+
 // ── Registro de acessos: quem entrou, onde e de onde (24/11/2026) ─────────────────────────
 
 /** Um acesso: entrada no GS, entrada num sistema pelo GS, recusa, bloqueio, troca de senha ou de acesso. Os textos vêm

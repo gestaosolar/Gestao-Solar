@@ -337,3 +337,27 @@ o texto.
   - Os dois arquivos têm um teste que quebra de propósito e prova que a suíte reprova.
 - **Fica com o meuPlano (T4).** Salvar mensagem, ligar conversa e o composer, pela porta acima, e a rota que recebe o
   empurrão.
+
+## 11. Por padrão o sistema não lê nada: só o contato liberado (02/01/2027, a regra do dono)
+
+A §10 guardava TUDO o que passava pelo número, cifrado com uma chave por pessoa derivada da chave do servidor: quem
+administra o servidor conseguia abrir. O dono, com o número dele conectado: "o usuário só fala o que pode ser lido pelo
+sistema, seja clicando na tela de permissões do whats ou indicando via bot: as mensagens do fulano tal devem ingressar
+o help-desk xyz"; e sobre o resto: "nem eu adm devo conseguir, não porque não quero, mas porque não deveria ter como
+mesmo". A escolha foi NÃO GUARDAR o que não foi liberado (a outra, guardar trancado, sempre deixa uma chave no servidor).
+
+- **Gateway.** `wa_caixa_contatos` (`ContatoDaCaixa`, migrações `a9c1e3f5b7d2` e `b1d3f5a7c9e4`): o número, o nome
+  (cifrado; da agenda do celular ou do perfil) e `liberado`. `caixa.antes_de_guardar` tira do evento, antes do
+  primeiro INSERT, as mensagens, os ecos e as conversas do histórico de contato não liberado; do contato fica o
+  número e o nome, na lista. `GET`/`PUT /interno/caixa/{id}/contatos` lista e libera; tirar apaga o que estava guardado.
+- **BFF.** `caixa_pessoal.liberar` (a tela e o bot): o assunto tem de estar entre os que o token pessoal dela lista no
+  meuPlano. `/api/tecnico/whatsapp/{contatos,assuntos}`. A ligação passa a ser pela chave do contato.
+- **Tela.** oem-gs › Meu WhatsApp, o cartão "O que o sistema pode ler": liberados, busca na lista e liberar pelo número.
+- **Bot.** `liberar_conversa` (com o Sim) e `minha_caixa` só nas conversas liberadas.
+- **Custos aceitos pelo dono.** Liberar vale dali em diante (o que chegou antes não existe; o "Exportar conversa" do
+  WhatsApp fica como ideia, se fizer falta). As ~64 mil mensagens do histórico dele, guardadas na conexão de
+  01/01/2027, foram apagadas. O bot deixou de procurar na caixa inteira.
+- **Fica com o meuPlano.** A tela do help-desk (`AbaWhatsappPessoal.tsx`) lista só as conversas liberadas; a frase da
+  lista vazia ("Nenhuma conversa no seu WhatsApp ainda. Ligue o seu número no Gestão Solar") passou a enganar: o certo
+  é "nenhum contato liberado; libere em Gestão Solar › Meu WhatsApp ou pelo bot". E a rota do empurrão
+  (`interno/gs/helpdesk/mensagens`) não confere se a pessoa alcança o assunto: hoje quem confere é o GS.

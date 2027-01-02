@@ -40,9 +40,10 @@ async def conversas(db: Session = Depends(get_db), u: User = Depends(dona)) -> l
         lista = await gateway.caixa_conversas(u.id)
     except gateway.GatewayIndisponivel as exc:
         raise _do_gateway(exc) from exc
+    # Só as conversas dos contatos que ELA liberou existem (02/01/2027): as outras o gateway nem guarda.
     ligadas = caixa_pessoal.ligacoes(db, u.id)
-    return [{**c, "ligacao": ({"assunto_id": a} if (a := ligadas.get((c["phone_number_id"], c["wa_id"]))) else None)}
-            for c in lista]
+    return [{**c, "ligacao": ({"assunto_id": a} if (a := ligadas.get(
+        (c["phone_number_id"], c.get("contato") or c["wa_id"]))) else None)} for c in lista]
 
 
 @router.get("/conversas/{phone_number_id}/{wa_id}/mensagens")
@@ -76,19 +77,27 @@ class LigarIn(BaseModel):
 
 @router.put("/ligacoes")
 async def ligar(corpo: LigarIn, db: Session = Depends(get_db), u: User = Depends(dona)) -> list[dict]:
+    """Ela manda a conversa de um contato para este assunto (libera o contato, se ainda não estava). Devolve o que o
+    gateway já guardava da conversa; a de um contato recém-liberado volta vazia, e o que chegar vai pelo empurrão."""
     try:
-        tudo = await caixa_pessoal.ligar(db, u.id, corpo.phone_number_id, corpo.wa_id, corpo.assunto_id)
+        if await caixa_pessoal.ligar(db, u.id, corpo.phone_number_id, corpo.wa_id, corpo.assunto_id) is None:
+            raise HTTPException(status.HTTP_404_NOT_FOUND, "Conversa não encontrada.")
+        return await gateway.caixa_mensagens(u.id, corpo.phone_number_id, corpo.wa_id, tudo=True)
     except gateway.GatewayIndisponivel as exc:
+        if exc.status == 404:
+            raise HTTPException(status.HTTP_404_NOT_FOUND, "Conversa não encontrada.") from exc
         raise _do_gateway(exc) from exc
-    if not tudo:
-        raise HTTPException(status.HTTP_404_NOT_FOUND, "Conversa não encontrada.")
-    return tudo
 
 
 @router.delete("/ligacoes/{phone_number_id}/{wa_id}", status_code=204)
-def desligar(phone_number_id: str, wa_id: str, db: Session = Depends(get_db), u: User = Depends(dona)) -> None:
-    if not caixa_pessoal.desligar(db, u.id, phone_number_id, wa_id):
-        raise HTTPException(status.HTTP_404_NOT_FOUND, "Conversa não encontrada.")
+async def desligar(phone_number_id: str, wa_id: str, db: Session = Depends(get_db), u: User = Depends(dona)) -> None:
+    """Tira a liberação do contato: para de ir ao assunto e o gateway apaga o que guardava dele."""
+    try:
+        await caixa_pessoal.desligar(db, u.id, phone_number_id, wa_id)
+    except gateway.GatewayIndisponivel as exc:
+        if exc.status == 404:
+            raise HTTPException(status.HTTP_404_NOT_FOUND, "Conversa não encontrada.") from exc
+        raise _do_gateway(exc) from exc
 
 
 class EnviarIn(BaseModel):
