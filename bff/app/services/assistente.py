@@ -61,6 +61,7 @@ from app.services import assistente_mapa as mapa
 from app.services import assistente_automacoes as auto_bot
 from app.services import assistente_caixa as caixa_bot
 from app.services import assistente_aviso_cliente as aviso_cliente
+from app.services import assistente_email as email_bot
 from app.services import memoria
 
 log = logging.getLogger("gs.assistente")
@@ -486,7 +487,8 @@ FERRAMENTAS = {**ger.FERRAMENTAS, "manutencao": (manutencao, _MANUTENCAO),
                "lugares_da_equipe": (local.lugares_da_equipe, local.FERRAMENTA_LISTA_LUGARES),
                **helper.FERRAMENTAS, **cad.FERRAMENTAS,
                **par.FERRAMENTAS, **mg.FERRAMENTAS, **campo.FERRAMENTAS, **tv.FERRAMENTAS, **auto_bot.FERRAMENTAS,
-               **caixa_bot.FERRAMENTAS, **aviso_cliente.FERRAMENTAS, **wiki.FERRAMENTAS, **mf.FERRAMENTAS}
+               **caixa_bot.FERRAMENTAS, **aviso_cliente.FERRAMENTAS, **wiki.FERRAMENTAS, **mf.FERRAMENTAS,
+               **email_bot.FERRAMENTAS}
 
 
 #: Mensagem mais velha que isto não é respondida (fica no log como `atrasada`).
@@ -1047,6 +1049,7 @@ def permitidas(user) -> list[str]:
     if ativo:                                                # automações e memória: de quem usa o bot (a parte de
         nomes += list(auto_bot.FERRAMENTAS)                  # cada gatilho é conferida na ferramenta)
         nomes += list(caixa_bot.FERRAMENTAS)                 # a caixa pessoal DELA (01/12/2026)
+        nomes += email_bot.permitidas(user)                  # e-mail a pedido, com o Sim: a equipe da O&M (02/01/2027)
     return nomes
 
 
@@ -1298,7 +1301,8 @@ FONTE_DO_MODULO = {"assistente_geracao": "meuWatt", "assistente_series": "meuWat
                    "assistente_minhafatura": "minhaFatura"}
 FONTE_DA_FERRAMENTA = {"gemeo": "gêmeo digital do meuWatt", "gemeo_dia": "gêmeo digital do meuWatt",
                        "gemeo_regua": "gêmeo digital do meuWatt", "gemeo_config": "gêmeo digital do meuWatt",
-                       "formulario_de_cadastro": None, "procurar_consulta": None, "avisar_cliente": None}
+                       "formulario_de_cadastro": None, "procurar_consulta": None, "avisar_cliente": None,
+                       "enviar_email": None}
 #: o serviço do conector (o prefixo de `consultar`) → o sistema
 FONTE_DO_SERVICO = {"monitoramento": "meuWatt", "manutencao": "meuPlano", "meuguarda": "meuGuarda",
                     "termovision": "TermoVision", "gs": "Gestão Solar"}

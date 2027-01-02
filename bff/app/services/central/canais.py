@@ -482,20 +482,30 @@ class Email:
         return await mandar_email(user.email, texto.split("\n", 1)[0] or versao.nome, texto, chave)
 
 
-async def mandar_email(para: str, assunto: str, texto: str, chave: str) -> Saida:
-    """O envio pelo SMTP das `GS_SMTP_*` (Central e automações do bot). `chave` vira o Message-ID."""
+async def mandar_email(para: str | list[str], assunto: str, texto: str, chave: str, *, responder_para: str | None = None,
+                       de_nome: str | None = None,
+                       anexos: list[tuple[str, bytes, str | None]] | tuple = ()) -> Saida:
+    """O envio pelo SMTP das `GS_SMTP_*` (Central, automações e o e-mail a pedido do bot). `chave` vira o Message-ID.
+    `de_nome` troca só o NOME que aparece no remetente (o endereço é sempre o da caixa do sistema); `responder_para`
+    é para onde vai a resposta; `anexos` são `(nome, bytes, tipo)`."""
     import smtplib
     from email.message import EmailMessage
-    from email.utils import formatdate
+    from email.utils import formataddr, formatdate, parseaddr
 
     s = get_settings()
     if not (s.gs_smtp_host and s.gs_smtp_remetente):
         return Saida("erro_permanente", "o e-mail do sistema não está configurado neste servidor (GS_SMTP_*)")
     m = EmailMessage()
-    m["From"], m["To"], m["Subject"] = s.gs_smtp_remetente, para, assunto
+    m["From"] = formataddr((de_nome, parseaddr(s.gs_smtp_remetente)[1])) if de_nome else s.gs_smtp_remetente
+    m["To"], m["Subject"] = (para if isinstance(para, str) else ", ".join(para)), assunto
+    if responder_para:
+        m["Reply-To"] = responder_para
     m["Message-ID"] = f"<{chave.replace(':', '.')}@gestao.solar>"
     m["Date"] = formatdate(localtime=True)                 # sem data a mensagem pesa contra no filtro de spam
     m.set_content(texto)
+    for nome, conteudo, tipo in anexos:
+        principal, _, sub = (tipo or "application/octet-stream").split(";")[0].strip().partition("/")
+        m.add_attachment(conteudo, maintype=principal or "application", subtype=sub or "octet-stream", filename=nome)
 
     def mandar() -> None:
         cls = smtplib.SMTP_SSL if s.gs_smtp_porta == 465 else smtplib.SMTP
