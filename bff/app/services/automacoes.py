@@ -990,6 +990,8 @@ async def texto_da_acao(db: Session, regra: Automacao, dono: User, volta: _Volta
     if not usinas:
         return (f"Regra {regra.id} «{regra.nome}»: nenhuma usina desta regra está no seu recorte com monitoramento, "
                 "então não há o que mandar.")
+    if (regra.escopo or {}).get("todas"):
+        usinas = await _so_da_frota(db, volta, dono, usinas)
     usinas, notas = await _usinas_que_passam(db, regra, dono, volta, usinas)
     if not usinas:
         return None if not notas else f"Regra {regra.id} «{regra.nome}»: " + " ".join(notas)
@@ -1001,6 +1003,22 @@ async def texto_da_acao(db: Session, regra: Automacao, dono: User, volta: _Volta
         raise RegraInvalida(f"ação desconhecida: {tipo}")
     return (corpo + ("\n\n" + " ".join(notas) if notas else "")
             + (f"\n\n(era para {_hora(atrasada)}; atrasou)" if atrasada else ""))
+
+
+async def _so_da_frota(db: Session, volta: _Volta, dono: User, usinas: list[PlantLink]) -> list[PlantLink]:
+    """Em "todas", o resumo e a análise são dos clientes: a usina "somente monitoramento" do meuWatt só entra se foi
+    escolhida na regra, ou se todas são assim. Sem leitura ela fica (o resumo diz "sem dados"), nunca some calada."""
+    ficam = []
+    for u in usinas:
+        try:
+            mon = await _ler(db, volta, dono, "monitoramento", u.mw_plant_slug)
+        except _Adiar:
+            raise
+        except Exception:                                  # noqa: BLE001 — conferir a marca nunca derruba a ação
+            mon = None
+        if not (mon or {}).get("monitoring_only"):
+            ficam.append(u)
+    return ficam or usinas
 
 
 async def _usinas_que_passam(db: Session, regra: Automacao, dono: User, volta: _Volta,

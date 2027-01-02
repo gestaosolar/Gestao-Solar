@@ -15,6 +15,7 @@ import io
 import re
 import time
 import unicodedata
+from collections.abc import Iterable
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime, timedelta
 from statistics import median
@@ -156,7 +157,23 @@ async def preparar(ctx: Contexto) -> None:
         if link is not None:
             ctx.usinas[p["slug"]] = {"nome": link.nome or p.get("name"), "slug": p["slug"], "id": p.get("id"),
                                      "kwp": p.get("total_capacity_kwp"), "estacao": p.get("has_weather_station"),
-                                     "inversores": p.get("inverter_count"), "cidade": p.get("city")}
+                                     "inversores": p.get("inverter_count"), "cidade": p.get("city"),
+                                     # só acompanhada, sem contrato (meuWatt, `monitoring_only`)
+                                     "so_monitora": p.get("monitoring_only") is True}
+
+
+def usinas_da_frota(ctx: Contexto) -> list[dict]:
+    """As usinas que entram em ranking e soma: sem as "somente monitoramento" do meuWatt. Quem só tem usina marcada
+    as vê como normais (a mesma regra das telas do meuWatt)."""
+    todas = list(ctx.usinas.values())
+    return [u for u in todas if not u.get("so_monitora")] or todas
+
+
+def fora_da_frota(ctx: Contexto, dentro: Iterable[str]) -> dict:
+    """{"fora_somente_monitoramento": [nomes]}: quem ficou fora da resposta, para o bot não dizer que olhou todas."""
+    dentro = set(dentro)
+    nomes = [u["nome"] for s, u in ctx.usinas.items() if u.get("so_monitora") and s not in dentro]
+    return {"fora_somente_monitoramento": nomes} if nomes else {}
 
 
 # --------------------------------------------------------------------------- utilitários
@@ -324,7 +341,8 @@ async def listar_usinas(ctx: Contexto, a: dict) -> dict:
     if ctx.mw is None:
         raise Recusa("Não há usina com monitoramento liberada para você no Gestão Solar.")
     return {"usinas": [{"nome": u["nome"], "potencia_kwp": _r(u["kwp"]), "inversores": u["inversores"],
-                        "cidade": u["cidade"], "tem_estacao": u["estacao"]} for u in ctx.usinas.values()],
+                        "cidade": u["cidade"], "tem_estacao": u["estacao"],
+                        "somente_monitoramento": bool(u.get("so_monitora"))} for u in ctx.usinas.values()],
             # o dono, 04/12/2026 ("Matioli"): a micro usina não está nesta lista, e o bot respondia que não existia
             "micro_usinas": "As micro usinas (portais dos fabricantes: Tsun, Canadian, Solis) não estão nesta lista: "
                             "procure-as com procurar_consulta('micro usina <nome>')."}
@@ -409,7 +427,7 @@ async def comparar_usinas(ctx: Contexto, a: dict) -> dict:
     if ctx.mw is None or not ctx.usinas:
         raise Recusa("Não há usina com monitoramento liberada para você no Gestão Solar.")
     ini, fim = _periodo(a.get("inicio"), a.get("fim"))
-    todas = list(ctx.usinas.values())
+    todas = usinas_da_frota(ctx)
 
     async def uma(u: dict) -> dict:
         try:
@@ -431,7 +449,8 @@ async def comparar_usinas(ctx: Contexto, a: dict) -> dict:
     linhas.sort(key=lambda x: (x.get("produtividade_kwh_kwp") is None, -(x.get("produtividade_kwh_kwp") or 0)))
     return {"inicio": ini.isoformat(), "fim": fim.isoformat(), "usinas": linhas,
             "nota": ("Compare pela produtividade (kWh/kWp). Irradiação entre todas: a de satélite. Usina com `aviso`: o "
-                     "dado dela é velho; diga a hora dele e não a compare como se fosse de agora.")}
+                     "dado dela é velho; diga a hora dele e não a compare como se fosse de agora."),
+            **fora_da_frota(ctx, (u["slug"] for u in todas))}
 
 
 async def irradiacao(ctx: Contexto, a: dict) -> dict:
@@ -1738,7 +1757,8 @@ FERRAMENTAS = {
         "mediana e as strings paradas de cada um (com o que ele geraria com elas). Período de hoje traz 'agora' (até o "
         "momento).", {"usina": _USINA, "inicio": _INI, "fim": _FIM})),
     "comparar_usinas": (comparar_usinas, _f("comparar_usinas", "Todas as usinas da pessoa no período, da mais à menos "
-        "produtiva (kWh/kWp), com PR, irradiação e disponibilidade.", {"inicio": _INI, "fim": _FIM})),
+        "produtiva (kWh/kWp), com PR, irradiação e disponibilidade. fora_somente_monitoramento = usinas só "
+        "acompanhadas, fora da comparação: diga quais são.", {"inicio": _INI, "fim": _FIM})),
     "irradiacao": (irradiacao, _f("irradiacao", "IRRADIAÇÃO de uma usina por dia e total (estação POA/GHI quando houver; "
         "GHI de satélite sempre) e a estação agora. Vento/chuva/umidade não existem.", {"usina": _USINA, "inicio": _INI, "fim": _FIM})),
     "projeto": (projeto, _f("projeto", "Real × projeto PVsyst por mês (energia, PR e irradiação de projeto, "

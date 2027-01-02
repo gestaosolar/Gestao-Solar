@@ -297,10 +297,11 @@ def _serial(u: dict, slug: str) -> dict:
 
 async def _ler(ctx: ger.Contexto, ini: date, fim: date, so: str | None = None) -> tuple[list[dict], dict]:
     """As paradas a classificar do período (pelo dia BRT do início, como a tela de Paradas do portal), por usina, e o
-    que mais o resumo diz de cada uma: já classificadas, sem parada ao vivo (não dá para gravar), erro de leitura."""
+    que mais o resumo diz de cada uma: já classificadas, sem parada ao vivo (não dá para gravar), erro de leitura.
+    Usina "somente monitoramento" não tem parada a classificar: só entra pedida pelo nome (`so`)."""
     a, b = _meia_noite(ini), _meia_noite(fim + timedelta(days=1))
     agora = datetime.now(UTC)
-    alvo = {s: u for s, u in ctx.usinas.items() if so is None or s == so}
+    alvo = {s: u for s, u in ctx.usinas.items() if (not u.get("so_monitora") if so is None else s == so)}
     ctx.db.commit()                                        # solta a conexão enquanto o meuWatt responde
 
     async def uma(slug: str, u: dict) -> tuple[str, dict, list[dict]]:
@@ -1502,7 +1503,8 @@ async def paradas_a_classificar(ctx: ger.Contexto, a: dict) -> dict:
         for s, e in extras.items()],
         "nota": ("Contagem da aba 'A classificar' da tela de Paradas do meuWatt (paradas simultâneas contam como uma). "
                  "erro preenchido = não conferi aquela usina (não diga zero). Para classificar pelo WhatsApp, "
-                 "chame classificar_paradas.")}
+                 "chame classificar_paradas."),
+        **({} if slug else ger.fora_da_frota(ctx, extras))}
 
 
 _PERIODO = {"inicio": {"type": "string", "description": "AAAA-MM-DD (vazio = hoje)"},
@@ -1520,6 +1522,7 @@ FERRAMENTAS = {
     "paradas_a_classificar": (paradas_a_classificar, {"type": "function", "function": {
         "name": "paradas_a_classificar",
         "description": ("QUANTAS paradas faltam classificar no período, por usina (e quantas já foram), sem começar a "
-                        "classificar. Paradas em si (quantas houve, perda, causa, inversor) é `paradas`."),
+                        "classificar. Paradas em si (quantas houve, perda, causa, inversor) é `paradas`. "
+                        "fora_somente_monitoramento = usinas só acompanhadas, fora da contagem: diga quais são."),
         "parameters": {"type": "object", "properties": _PERIODO}}}),
 }
