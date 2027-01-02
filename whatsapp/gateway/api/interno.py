@@ -718,6 +718,12 @@ def caixa_mensagens(gs_user_id: int, phone_number_id: str, wa_id: str, antes: in
     return svc_caixa.mensagens(db, gs_user_id, phone_number_id, wa_id, antes=antes, limite=limite)
 
 
+@router.get("/caixa/{gs_user_id}/buscar", dependencies=[Depends(_porta)])
+def caixa_buscar(gs_user_id: int, palavras: str = "", contato: str = "", limite: int = 40,
+                 db: Session = Depends(get_db)) -> dict:
+    return svc_caixa.buscar(db, gs_user_id, palavras=palavras, contato=contato, limite=limite)
+
+
 class LerIn(BaseModel):
     ids: list[int] = Field(min_length=1, max_length=500)
 

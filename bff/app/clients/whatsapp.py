@@ -283,6 +283,12 @@ async def caixa_mensagens(gs_user_id: int, phone_number_id: str, wa_id: str, *, 
                              f"{quote(wa_id, safe='')}", params=params)
 
 
+async def caixa_buscar(gs_user_id: int, *, palavras: str = "", contato: str = "", limite: int = 40) -> dict[str, Any]:
+    """A caixa INTEIRA dela: as conversas do `contato` (nome ou número) e, com `palavras`, as mensagens que as têm."""
+    return await _req("GET", f"/interno/caixa/{int(gs_user_id)}/buscar",
+                      params={"palavras": palavras, "contato": contato, "limite": limite})
+
+
 async def caixa_ler(gs_user_id: int, ids: list[int]) -> list[dict[str, Any]]:
     return await _req("POST", f"/interno/caixa/{int(gs_user_id)}/ler", json={"ids": ids})
 

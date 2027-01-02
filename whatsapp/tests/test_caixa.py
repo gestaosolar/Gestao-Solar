@@ -17,7 +17,7 @@ from gateway.core import cripto
 from gateway.core.db import get_db
 from gateway.meta import graph
 from gateway.models.conta import Conta
-from gateway.models.mensagem import Mensagem
+from gateway.models.mensagem import ContatoDaCaixa, Mensagem
 from gateway.services import caixa, notificacao_bff, recebimento
 
 PESSOAL = "1111222233334444"
@@ -219,3 +219,72 @@ def test_a_conversa_traz_o_nome_do_contato_mesmo_com_a_ultima_sendo_a_saida(db, 
     recebimento.processar(db, recebimento.guardar(db, eco))
     c = caixa.conversas(db, DONA)
     assert len(c) == 1 and c[0]["nome"] == "Fornecedor" and c[0]["ultima"]["texto"] == "respondi pelo celular"
+
+
+# ── a agenda do celular e a busca na caixa inteira (02/01/2027) ─────────────
+
+
+def _agenda(db, itens, numero=PESSOAL):
+    corpo = {"entry": [{"changes": [{"field": "smb_app_state_sync", "value": {
+        "metadata": {"phone_number_id": numero},
+        "state_sync": [{"type": "contact", "action": acao, "metadata": {"timestamp": str(ts)},
+                        "contact": {"phone_number": fone, **({"full_name": nome} if nome else {})}}
+                       for fone, nome, acao, ts in itens]}}]}]}
+    evento = recebimento.guardar(db, corpo)
+    recebimento.processar(db, evento)
+    return evento
+
+
+def _historico(db, contato, textos, numero=PESSOAL):
+    corpo = {"entry": [{"changes": [{"field": "history", "value": {
+        "metadata": {"phone_number_id": numero},
+        "history": [{"threads": [{"id": contato, "messages": [
+            {"from": contato, "id": f"wamid.H{contato}{i}", "timestamp": str(1_790_000_000 + i), "type": "text",
+             "text": {"body": t}} for i, t in enumerate(textos)]}]}]}}]}]}
+    recebimento.processar(db, recebimento.guardar(db, corpo))
+
+
+def test_a_agenda_da_nome_a_conversa_do_historico_e_fica_cifrada(db, conta):
+    _historico(db, "551688887777", ["o inversor chegou"])   # a Meta manda o número sem o 9
+    assert caixa.conversas(db, DONA)[0]["nome"] is None      # o histórico vem sem nome
+    evento = _agenda(db, [("5516988887777", "Zé da Huawei", "add", 100), ("5516988887777", "Zé da Huawei", "add", 100)])
+    assert evento.erro is None                               # o mesmo contato duas vezes no evento não derruba
+    assert caixa.conversas(db, DONA)[0]["nome"] == "Zé da Huawei"
+    guardado = db.scalar(select(ContatoDaCaixa))
+    assert "Huawei" not in guardado.nome_cifrado
+    db.refresh(evento)
+    assert "Huawei" not in json.dumps(evento.corpo)
+    assert caixa.conversas(db, OUTRA) == []
+
+
+def test_a_agenda_edita_apaga_e_ignora_o_evento_atrasado(db, conta):
+    _agenda(db, [("5516988887777", "Zé", "add", 100)])
+    _agenda(db, [("5516988887777", "José Fornecedor", "add", 200)])
+    _agenda(db, [("5516988887777", "Nome velho", "add", 150)])       # chegou atrasado: não desfaz
+    assert cripto.decifrar_da_pessoa(DONA, db.scalar(select(ContatoDaCaixa)).nome_cifrado) == "José Fornecedor"
+    _agenda(db, [("5516988887777", None, "remove", 300)])
+    assert db.scalar(select(ContatoDaCaixa)) is None
+
+
+def test_a_agenda_de_um_numero_que_nao_e_pessoal_e_descartada(db, conta):
+    _agenda(db, [("5516988887777", "Zé", "add", 100)], numero=DO_BOT)
+    assert db.scalar(select(ContatoDaCaixa)) is None
+
+
+def test_a_busca_olha_a_caixa_inteira_e_so_a_da_dona(db, conta, cliente):
+    for i in range(35):                                              # mais conversas que as 30 que o bot olhava
+        _historico(db, f"55169888800{i:02d}", ["bom dia", "segue o Protocolo 7781" if i == 0 else "tudo certo"])
+    _agenda(db, [("5516988880000", "Zé da Huawei", "add", 100)])
+    r = cliente.get(f"/interno/caixa/{DONA}/buscar", params={"palavras": "protocolo 7781"}, headers=CHAVE).json()
+    assert [a["nome"] for a in r["achados"]] == ["Zé da Huawei"] and r["mensagens_olhadas"] == 70 and not r["tem_mais"]
+    # pelo nome da agenda (sem acento) e por um pedaço do número
+    assert cliente.get(f"/interno/caixa/{DONA}/buscar", params={"contato": "ze da hua"}, headers=CHAVE).json()["total_de_conversas"] == 1
+    assert cliente.get(f"/interno/caixa/{DONA}/buscar", params={"contato": "(16) 98888-0007"}, headers=CHAVE).json()["total_de_conversas"] == 1
+    r = cliente.get(f"/interno/caixa/{DONA}/buscar", params={"palavras": "bom dia", "contato": "huawei"}, headers=CHAVE).json()
+    assert len(r["achados"]) == 1 and r["mensagens_olhadas"] == 2
+    # o limite cortou: diz que tem mais
+    r = cliente.get(f"/interno/caixa/{DONA}/buscar", params={"palavras": "bom dia", "limite": 5}, headers=CHAVE).json()
+    assert len(r["achados"]) == 5 and r["tem_mais"]
+    # a caixa de outra pessoa: nada, a mesma resposta de caixa vazia
+    assert cliente.get(f"/interno/caixa/{OUTRA}/buscar", params={"palavras": "protocolo"}, headers=CHAVE).json()["total_de_conversas"] == 0
+    assert cliente.get(f"/interno/caixa/{DONA}/buscar", params={"palavras": "protocolo"}).status_code in (401, 403)

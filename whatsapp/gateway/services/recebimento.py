@@ -32,9 +32,10 @@ from typing import Any
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from gateway.core import cripto
 from gateway.core.telefone import normalizar
 from gateway.meta import payload as parser
-from gateway.models.mensagem import Mensagem, WebhookEvento, avanca
+from gateway.models.mensagem import ContatoDaCaixa, Mensagem, WebhookEvento, avanca
 from gateway.services import caixa, contas
 
 log = logging.getLogger(__name__)
@@ -130,6 +131,32 @@ def _aplicar_historico(db: Session, h: parser.DoHistorico, donas: dict[str, int]
     return True
 
 
+def _aplicar_agenda(db: Session, a: parser.DaAgenda, donas: dict[str, int]) -> bool:
+    """O contato da agenda do celular entra (cifrado) na caixa da dona do número; a mudança mais nova vence."""
+    dona = donas.get(a.phone_number_id or "")
+    if dona is None:
+        return False
+    contato = _telefone(a.numero) or a.numero
+    atual = db.scalar(select(ContatoDaCaixa).where(
+        ContatoDaCaixa.gs_user_id == dona, ContatoDaCaixa.phone_number_id == a.phone_number_id,
+        ContatoDaCaixa.contato == contato))
+    if atual is not None:
+        de = atual.atualizado_em if atual.atualizado_em.tzinfo else atual.atualizado_em.replace(tzinfo=UTC)
+        if de > a.ocorrida_em:
+            return False
+    if a.remover:
+        if atual is None:
+            return False
+        db.delete(atual)
+    elif atual is None:
+        db.add(ContatoDaCaixa(gs_user_id=dona, phone_number_id=a.phone_number_id, contato=contato,
+                              nome_cifrado=cripto.cifrar_da_pessoa(dona, a.nome), atualizado_em=a.ocorrida_em))
+    else:
+        atual.nome_cifrado, atual.atualizado_em = cripto.cifrar_da_pessoa(dona, a.nome), a.ocorrida_em
+    db.flush()   # a sessão não dá flush sozinha, e a agenda inteira vem num evento só: o mesmo contato pode repetir
+    return True
+
+
 def _telefone(wa_id: str) -> str | None:
     try:
         return normalizar(wa_id)
@@ -156,7 +183,8 @@ def _aplicar_status(db: Session, s: parser.AvisoDeStatus) -> None:
 
 def processar(db: Session, evento: WebhookEvento) -> dict[str, int]:
     """Aplica uma entrega. Idempotente: rodar duas vezes não duplica nada."""
-    contagem = {"mensagens": 0, "novas": 0, "status": 0, "ecos": 0, "desconectadas": 0, "historico": 0}
+    contagem = {"mensagens": 0, "novas": 0, "status": 0, "ecos": 0, "desconectadas": 0, "historico": 0,
+                "agenda": 0}
     try:
         leitura = parser.ler(evento.corpo or {})
         donas = caixa.donas(db, caixa.numeros_do_corpo(evento.corpo or {}))
@@ -173,6 +201,9 @@ def processar(db: Session, evento: WebhookEvento) -> dict[str, int]:
         for h in leitura.historico:
             if _aplicar_historico(db, h, donas):
                 contagem["historico"] += 1
+        for a in leitura.agenda:
+            if _aplicar_agenda(db, a, donas):
+                contagem["agenda"] += 1
         # O evento cru guardado perde o conteúdo do que veio por número pessoal: a caixa é a única cópia, e cifrada.
         if donas:
             evento.corpo = caixa.sem_o_privado(evento.corpo, set(donas))

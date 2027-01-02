@@ -98,12 +98,24 @@ class DoHistorico:
 
 
 @dataclass
+class DaAgenda:
+    """Um contato da agenda do celular (`smb_app_state_sync`, só na coexistência): criado/editado ou apagado."""
+
+    numero: str               # só dígitos, com DDI
+    ocorrida_em: datetime
+    nome: str | None = None   # a remoção vem sem nome
+    remover: bool = False
+    phone_number_id: str | None = None
+
+
+@dataclass
 class Leitura:
     mensagens: list[MensagemRecebida] = field(default_factory=list)
     status: list[AvisoDeStatus] = field(default_factory=list)
     ecos: list[Eco] = field(default_factory=list)
     contas: list[AvisoDeConta] = field(default_factory=list)
     historico: list[DoHistorico] = field(default_factory=list)
+    agenda: list[DaAgenda] = field(default_factory=list)
 
 
 def _lista(valor: Any) -> list[dict[str, Any]]:
@@ -290,6 +302,17 @@ def ler(corpo: dict[str, Any]) -> Leitura:
                             texto=_texto_da_mensagem(h, tipo), midia=_midia(h, tipo),
                             phone_number_id=nosso or None,
                         ))
+
+            for s in _lista(valor.get("state_sync")):
+                c = s.get("contact") if s.get("type") == "contact" else None
+                # ponytail: contato que a Meta manda sem número (só `user_id`) fica de fora; a conversa é pelo número
+                numero = "".join(d for d in str(_campo(c, "phone_number") or "") if d.isdigit())
+                remover = s.get("action") == "remove"
+                nome = (_campo(c, "full_name") or _campo(c, "first_name") or "").strip() or None
+                if numero and (remover or nome):
+                    saida.agenda.append(DaAgenda(
+                        numero=numero, nome=nome, remover=remover, phone_number_id=nosso or None,
+                        ocorrida_em=_quando(_campo(s.get("metadata"), "timestamp"))))
 
             # O nome do perfil vem numa lista IRMÃ das mensagens, casada pelo `wa_id`.
             perfis: dict[str, str] = {}

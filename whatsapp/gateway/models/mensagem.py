@@ -20,7 +20,7 @@ anterior faria a tela do gestor dizer "enviada" sobre uma mensagem que o cliente
 
 from datetime import datetime
 
-from sqlalchemy import JSON, DateTime, Integer, String, Text, func
+from sqlalchemy import JSON, DateTime, Integer, String, Text, UniqueConstraint, func
 from sqlalchemy.orm import Mapped, mapped_column
 
 from gateway.core.db import Base
@@ -124,3 +124,24 @@ class Mensagem(Base):
     criada_em: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now()
     )
+
+
+class ContatoDaCaixa(Base):
+    """O nome que a dona deu a um contato na agenda do celular (02/01/2027).
+
+    Na coexistência a Meta manda a agenda pelo `smb_app_state_sync`: UMA vez na conexão e, depois, a cada contato
+    criado, editado ou apagado. O histórico vem só com o número, então sem esta tabela a conversa não tem nome. Só o
+    nome é segredo (cifrado com a chave da dona); o número já está em claro em `wa_mensagens.telefone`.
+    """
+
+    __tablename__ = "wa_caixa_contatos"
+    __table_args__ = (UniqueConstraint("gs_user_id", "phone_number_id", "contato"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    gs_user_id: Mapped[int] = mapped_column(Integer, index=True)
+    phone_number_id: Mapped[str] = mapped_column(String(40))
+    #: o telefone como em `wa_mensagens.telefone` (+55…, com o 9); de outro país, só os dígitos
+    contato: Mapped[str] = mapped_column(String(32))
+    nome_cifrado: Mapped[str] = mapped_column(Text)
+    #: a hora da MUDANÇA na agenda (a Meta manda): evento atrasado não desfaz o mais novo
+    atualizado_em: Mapped[datetime] = mapped_column(DateTime(timezone=True))

@@ -6,6 +6,6 @@ vazia — falha que não dá erro, só um arquivo inútil que alguém aplica ach
 
 from gateway.models.conta import Conta
 from gateway.models.credencial import Credencial, CredencialEvento
-from gateway.models.mensagem import Mensagem, WebhookEvento
+from gateway.models.mensagem import ContatoDaCaixa, Mensagem, WebhookEvento
 
-__all__ = ["Conta", "Credencial", "CredencialEvento", "Mensagem", "WebhookEvento"]
+__all__ = ["Conta", "ContatoDaCaixa", "Credencial", "CredencialEvento", "Mensagem", "WebhookEvento"]

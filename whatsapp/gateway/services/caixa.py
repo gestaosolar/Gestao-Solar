@@ -13,6 +13,7 @@ quem chama não descobre que ela existe. O id vem do BFF, que o tira da sessão 
 from __future__ import annotations
 
 import json
+import unicodedata
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
@@ -22,7 +23,7 @@ from sqlalchemy.orm import Session
 from gateway.core import cripto
 from gateway.meta import graph
 from gateway.models.conta import Conta
-from gateway.models.mensagem import Mensagem
+from gateway.models.mensagem import ContatoDaCaixa, Mensagem
 
 JANELA = timedelta(hours=24)
 #: o que FICA no evento cru da Meta num número pessoal; todo o resto sai. Lista positiva (24/12/2026): a de
@@ -107,8 +108,51 @@ def conversas(db: Session, gs_user_id: int) -> list[dict[str, Any]]:
                  .group_by(Mensagem.phone_number_id, Mensagem.wa_id))
     nomes = {(m.phone_number_id, m.wa_id): _aberta(m).get("nome_perfil")
              for m in db.scalars(select(Mensagem).where(Mensagem.id.in_(recebidas)))}
+    # o nome que ELA deu ao contato na agenda do celular vale mais que o do perfil dele (e o histórico vem sem nome)
+    agenda = {(c.phone_number_id, c.contato): cripto.decifrar_da_pessoa(gs_user_id, c.nome_cifrado)
+              for c in db.scalars(select(ContatoDaCaixa).where(ContatoDaCaixa.gs_user_id == gs_user_id))}
     return [{"phone_number_id": m.phone_number_id, "wa_id": m.wa_id, "telefone": m.telefone,
-             "nome": nomes.get((m.phone_number_id, m.wa_id)), "ultima": _aberta(m)} for m in linhas]
+             "nome": agenda.get((m.phone_number_id, m.telefone or m.wa_id)) or nomes.get((m.phone_number_id, m.wa_id)),
+             "ultima": _aberta(m)} for m in linhas]
+
+
+def _n(t: Any) -> str:
+    """Minúsculas e sem acento, para comparar."""
+    return "".join(c for c in unicodedata.normalize("NFD", str(t or "").lower()) if unicodedata.category(c) != "Mn")
+
+
+def buscar(db: Session, gs_user_id: int, *, palavras: str = "", contato: str = "", limite: int = 40) -> dict[str, Any]:
+    """Procura na caixa INTEIRA da dona: `contato` (parte do nome ou do número) escolhe as conversas, `palavras`
+    (todas têm de estar no texto) escolhe as mensagens, da mais nova à mais antiga. Sem `palavras`, devolve as
+    conversas. `tem_mais` diz que o limite cortou: quem chama conta isso à pessoa, nunca some em silêncio."""
+    limite = max(1, min(limite, 100))
+    todas = conversas(db, gs_user_id)
+    alvo, digitos = _n(contato).strip(), "".join(d for d in contato if d.isdigit())
+    if alvo:
+        todas = [c for c in todas if alvo in _n(c["nome"])
+                 or (len(digitos) >= 4 and digitos in (c["telefone"] or c["wa_id"] or ""))]
+    termos = _n(palavras).split()
+    if not termos or not todas:
+        return {"conversas": todas[:limite], "total_de_conversas": len(todas), "tem_mais": len(todas) > limite}
+    nomes = {(c["phone_number_id"], c["wa_id"]): c["nome"] for c in todas}
+    q = _dela(db, gs_user_id).where(Mensagem.conteudo_cifrado.is_not(None))
+    if alvo:
+        q = q.where(Mensagem.wa_id.in_({c["wa_id"] for c in todas}))
+    # ponytail: abre (decifra) mensagem por mensagem, alguns segundos em dezenas de milhares; o conteúdo é cifrado
+    # por pessoa, então índice de texto não existe. Se pesar, guardar um índice cifrado de palavras por mensagem.
+    achados: list[dict[str, Any]] = []
+    olhadas, tem_mais = 0, False
+    for m in db.scalars(q.order_by(Mensagem.ocorrida_em.desc(), Mensagem.id.desc()).execution_options(yield_per=2000)):
+        if (m.phone_number_id, m.wa_id) not in nomes:
+            continue
+        olhadas += 1
+        a = _aberta(m)
+        if all(t in _n(a["texto"]) for t in termos):
+            if len(achados) >= limite:
+                tem_mais = True
+                break
+            achados.append({**a, "nome": nomes[(m.phone_number_id, m.wa_id)]})
+    return {"achados": achados, "mensagens_olhadas": olhadas, "total_de_conversas": len(todas), "tem_mais": tem_mais}
 
 
 def mensagens(db: Session, gs_user_id: int, phone_number_id: str, wa_id: str, *, antes: int | None = None,
