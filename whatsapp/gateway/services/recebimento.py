@@ -47,7 +47,8 @@ LOTE_DA_VARREDURA = 50
 
 def guardar(db: Session, corpo: dict[str, Any]) -> WebhookEvento:
     """Grava a entrega crua e devolve a linha. É o que acontece ANTES do 200."""
-    evento = WebhookEvento(corpo=corpo)
+    # num número pessoal, a mensagem de contato que a dona não liberou sai do evento antes de ele tocar o disco
+    evento = WebhookEvento(corpo=caixa.antes_de_guardar(db, corpo))
     db.add(evento)
     db.commit()
     db.refresh(evento)
@@ -64,7 +65,7 @@ def _aplicar_mensagem(db: Session, m: parser.MensagemRecebida, donas: dict[str, 
             existente.nome_perfil = m.nome_perfil
         return False
 
-    _na_caixa_se_pessoal(db, donas, Mensagem(
+    return _na_caixa_se_pessoal(db, donas, Mensagem(
             wamid=m.wamid,
             direcao="entrada",
             phone_number_id=m.phone_number_id,
@@ -81,15 +82,19 @@ def _aplicar_mensagem(db: Session, m: parser.MensagemRecebida, donas: dict[str, 
             status="recebida",
             status_em=m.ocorrida_em,
         ))
-    return True
 
 
-def _na_caixa_se_pessoal(db: Session, donas: dict[str, int], m: Mensagem) -> None:
-    """Grava; pelo número pessoal de alguém, na caixa DELA (cifrada), e não no caminho do bot."""
+def _na_caixa_se_pessoal(db: Session, donas: dict[str, int], m: Mensagem) -> bool:
+    """Grava; pelo número pessoal de alguém, na caixa DELA (cifrada), e não no caminho do bot. E só se ela liberou o
+    contato: a de contato não liberado não é guardada (`False`). `guardar` já a tirou do evento; aqui é a segunda
+    conferência, para a liberação tirada entre a chegada e o processamento."""
     dona = donas.get(m.phone_number_id or "")
     if dona is not None:
+        if not caixa.esta_liberado(db, dona, m.phone_number_id, m.wa_id):
+            return False
         caixa.lacrar(m, dona)
     db.add(m)
+    return True
 
 
 def _aplicar_eco(db: Session, e: parser.Eco, donas: dict[str, int]) -> bool:
@@ -100,7 +105,7 @@ def _aplicar_eco(db: Session, e: parser.Eco, donas: dict[str, int]) -> bool:
     """
     if db.scalar(select(Mensagem.id).where(Mensagem.wamid == e.wamid)) is not None:
         return False
-    _na_caixa_se_pessoal(db, donas, Mensagem(
+    return _na_caixa_se_pessoal(db, donas, Mensagem(
             wamid=e.wamid,
             direcao="saida",
             phone_number_id=e.phone_number_id,
@@ -114,7 +119,6 @@ def _aplicar_eco(db: Session, e: parser.Eco, donas: dict[str, int]) -> bool:
             status_em=e.ocorrida_em,
             origem="celular",
         ))
-    return True
 
 
 def _aplicar_historico(db: Session, h: parser.DoHistorico, donas: dict[str, int]) -> bool:
@@ -123,12 +127,11 @@ def _aplicar_historico(db: Session, h: parser.DoHistorico, donas: dict[str, int]
         return False
     if db.scalar(select(Mensagem.id).where(Mensagem.wamid == h.wamid)) is not None:
         return False
-    _na_caixa_se_pessoal(db, donas, Mensagem(
+    return _na_caixa_se_pessoal(db, donas, Mensagem(
         wamid=h.wamid, direcao=h.direcao, phone_number_id=h.phone_number_id, wa_id=h.wa_id,
         telefone=_telefone(h.wa_id), tipo=h.tipo, texto=h.texto, midia=h.midia, ocorrida_em=h.ocorrida_em,
         status="recebida" if h.direcao == "entrada" else "enviada", status_em=h.ocorrida_em, origem="historico",
     ))
-    return True
 
 
 def _aplicar_agenda(db: Session, a: parser.DaAgenda, donas: dict[str, int]) -> bool:
@@ -136,7 +139,7 @@ def _aplicar_agenda(db: Session, a: parser.DaAgenda, donas: dict[str, int]) -> b
     dona = donas.get(a.phone_number_id or "")
     if dona is None:
         return False
-    contato = _telefone(a.numero) or a.numero
+    contato = caixa.chave(a.numero)
     atual = db.scalar(select(ContatoDaCaixa).where(
         ContatoDaCaixa.gs_user_id == dona, ContatoDaCaixa.phone_number_id == a.phone_number_id,
         ContatoDaCaixa.contato == contato))
@@ -147,7 +150,10 @@ def _aplicar_agenda(db: Session, a: parser.DaAgenda, donas: dict[str, int]) -> b
     if a.remover:
         if atual is None:
             return False
-        db.delete(atual)
+        if atual.liberado:      # saiu da agenda, mas a conversa segue liberada: fica a linha, sem o nome
+            atual.nome_cifrado, atual.atualizado_em = None, a.ocorrida_em
+        else:
+            db.delete(atual)
     elif atual is None:
         db.add(ContatoDaCaixa(gs_user_id=dona, phone_number_id=a.phone_number_id, contato=contato,
                               nome_cifrado=cripto.cifrar_da_pessoa(dona, a.nome), atualizado_em=a.ocorrida_em))

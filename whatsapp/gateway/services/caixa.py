@@ -1,10 +1,15 @@
 """A CAIXA PESSOAL: o WhatsApp de cada pessoa é só dela (regra do dono, 01/12/2026).
 
-O número pessoal (uma linha de `wa_contas`) não é o bot: o que passa por ele não vai a `assistente.atender`, não entra
-no Log do bot nem nas telas da plataforma ou do gerente. Gestor, admin da empresa e admin da plataforma não leem por
-rota nenhuma. O conteúdo (texto, arquivo, nome do contato, botão) fica cifrado com a chave DA PESSOA
-(`cripto.cifrar_da_pessoa`) e as colunas em claro, nulas; o evento cru da Meta perde o conteúdo depois de processado
-(`sem_o_privado`). Só vira público o que ela mesma põe no help-desk do meuPlano (pelo BFF, que pede aqui com o id dela).
+**Por padrão o sistema não lê nada** (regra do dono, 02/01/2027: "o usuário só fala o que pode ser lido pelo sistema").
+A mensagem que passa pelo número pessoal de alguém só é guardada se ELA liberou aquele contato (`ContatoDaCaixa.
+liberado`, pela tela Meu WhatsApp ou pelo bot). A do contato não liberado é tirada do evento ANTES de ele ser gravado
+(`antes_de_guardar`): não toca o disco, e fica só o número e o nome do contato, para ela o achar na lista. Não há o que
+ler, nem para quem administra o servidor.
+
+A conversa liberada fica cifrada com a chave DA PESSOA (`cripto.cifrar_da_pessoa`), as colunas em claro nulas, e o
+evento cru perde o conteúdo depois de processado (`sem_o_privado`). Ela não vai a `assistente.atender`, ao Log do bot
+nem às telas da plataforma ou do gerente: sai daqui para o help-desk do meuPlano que a pessoa escolheu (pelo BFF, que
+pede com o id dela). Tirar a liberação apaga daqui o que estava guardado daquele contato.
 
 Toda função recebe o `gs_user_id` da DONA, e a mensagem de outra pessoa (ou que não existe) é `None`, a mesma resposta:
 quem chama não descobre que ela existe. O id vem do BFF, que o tira da sessão da pessoa.
@@ -13,19 +18,26 @@ quem chama não descobre que ela existe. O id vem do BFF, que o tira da sessão 
 from __future__ import annotations
 
 import json
+import logging
 import unicodedata
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
-from sqlalchemy import func, select
+from sqlalchemy import delete, func, select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from gateway.core import cripto
+from gateway.core.telefone import normalizar
 from gateway.meta import graph
 from gateway.models.conta import Conta
 from gateway.models.mensagem import ContatoDaCaixa, Mensagem
 
+log = logging.getLogger(__name__)
+
 JANELA = timedelta(hours=24)
+#: a linha que não veio da agenda (quem escreveu, ou o número que ela digitou): qualquer mudança da agenda vence
+_SEM_AGENDA = datetime.fromtimestamp(0, UTC)
 #: o que FICA no evento cru da Meta num número pessoal; todo o resto sai. Lista positiva (24/12/2026): a de
 #: antes ("messages", "message_echoes", "history", "contacts") deixava a agenda do `smb_app_state_sync` em claro
 _PUBLICO = ("messaging_product", "metadata", "statuses")
@@ -38,6 +50,122 @@ def donas(db: Session, phone_number_ids: set[str]) -> dict[str, int]:
     return dict(db.execute(
         select(Conta.phone_number_id, Conta.gs_user_id).where(Conta.phone_number_id.in_(phone_number_ids))
     ).all())
+
+
+def chave(numero: Any) -> str:
+    """O contato como a caixa o guarda: o telefone normalizado (+55…, com o 9) ou, de outro país, só os dígitos."""
+    digitos = "".join(d for d in str(numero or "") if d.isdigit())
+    try:
+        return normalizar(digitos) or digitos
+    except ValueError:
+        return digitos
+
+
+def esta_liberado(db: Session, gs_user_id: int, phone_number_id: str | None, numero: Any) -> bool:
+    return db.scalar(select(ContatoDaCaixa.id).where(
+        ContatoDaCaixa.gs_user_id == gs_user_id, ContatoDaCaixa.phone_number_id == phone_number_id,
+        ContatoDaCaixa.contato == chave(numero), ContatoDaCaixa.liberado.is_(True))) is not None
+
+
+def _dicts(valor: Any) -> list[dict[str, Any]]:
+    return [x for x in valor if isinstance(x, dict)] if isinstance(valor, list) else []
+
+
+def antes_de_guardar(db: Session, corpo: Any) -> Any:
+    """O evento como ele pode ser GRAVADO: num número pessoal, só com o que é de contato liberado pela dona.
+
+    Roda antes do primeiro INSERT do evento cru: a mensagem de contato não liberado não chega ao banco (nem à versão
+    antiga da linha, nem ao WAL). Do contato que escreveu fica o número e o nome do perfil, na lista dela. Se o filtro
+    falhar, nada do número pessoal é guardado (`sem_o_privado`) e o log grita: privacidade antes de completude.
+    Sem commit: quem chama grava o evento na mesma transação.
+    """
+    try:
+        pessoais = donas(db, numeros_do_corpo(corpo))
+    except Exception:  # noqa: BLE001 — sem saber de quem é o número, segue como veio; `processar` confere de novo
+        log.exception("caixa: não deu para ver de quem é o número do evento")
+        db.rollback()
+        return corpo
+    if not pessoais:
+        return corpo
+    try:
+        novo, vistos = _so_o_liberado(db, corpo, pessoais)
+    except Exception:  # noqa: BLE001
+        log.exception("caixa: o filtro do que foi liberado falhou; nada do número pessoal foi guardado")
+        db.rollback()
+        return sem_o_privado(corpo, set(pessoais))
+    _registrar(db, pessoais, vistos)
+    return novo
+
+
+def _so_o_liberado(db: Session, corpo: Any, pessoais: dict[str, int]):
+    novo = json.loads(json.dumps(corpo))
+    liberados = {(c.phone_number_id, c.contato) for c in db.scalars(select(ContatoDaCaixa).where(
+        ContatoDaCaixa.gs_user_id.in_(set(pessoais.values())), ContatoDaCaixa.liberado.is_(True)))}
+    vistos: dict[tuple[str, str], str | None] = {}
+    for entry in _dicts(novo.get("entry")):
+        for change in _dicts(entry.get("changes")):
+            valor = change.get("value")
+            meta = valor.get("metadata") if isinstance(valor, dict) else None
+            pn = str(meta.get("phone_number_id") or "") if isinstance(meta, dict) else ""
+            if pn not in pessoais:
+                continue
+            perfis = {str(c.get("wa_id") or ""): (c.get("profile") or {}).get("name")
+                      for c in _dicts(valor.get("contacts")) if isinstance(c.get("profile"), dict)}
+
+            def fica(numero: Any, pn: str = pn, perfis: dict = perfis) -> bool:
+                k = (pn, chave(numero))
+                if not k[1]:
+                    return False
+                nome = perfis.get(str(numero or ""))
+                if k in liberados:
+                    if nome:                     # o liberado que não está na agenda ganha o nome do perfil na lista
+                        vistos[k] = nome
+                    return True
+                vistos[k] = nome or vistos.get(k)
+                return False
+
+            if isinstance(valor.get("messages"), list):
+                valor["messages"] = [m for m in _dicts(valor["messages"]) if fica(m.get("from"))]
+            if isinstance(valor.get("message_echoes"), list):
+                valor["message_echoes"] = [e for e in _dicts(valor["message_echoes"]) if fica(e.get("to"))]
+            for bloco in _dicts(valor.get("history")):
+                if isinstance(bloco.get("threads"), list):
+                    bloco["threads"] = [c for c in _dicts(bloco["threads"]) if fica(c.get("id"))]
+            if isinstance(valor.get("contacts"), list):
+                valor["contacts"] = [c for c in _dicts(valor["contacts"]) if (pn, chave(c.get("wa_id"))) in liberados]
+    return novo, vistos
+
+
+def _registrar(db: Session, pessoais: dict[str, int], vistos: dict[tuple[str, str], str | None]) -> None:
+    """Quem escreveu (ou recebeu) e não está liberado entra na lista da dona: o número e, se veio, o nome do perfil."""
+    if not vistos:
+        return
+
+    def gravar(itens) -> None:
+        with db.begin_nested():
+            ja = {(c.phone_number_id, c.contato): c for c in db.scalars(select(ContatoDaCaixa).where(
+                ContatoDaCaixa.gs_user_id.in_(set(pessoais.values())),
+                ContatoDaCaixa.contato.in_({k[1] for k, _ in itens})))}
+            for (pn, contato), nome in itens:
+                atual = ja.get((pn, contato))
+                cifrado = cripto.cifrar_da_pessoa(pessoais[pn], nome) if nome else None
+                if atual is None:
+                    db.add(ContatoDaCaixa(gs_user_id=pessoais[pn], phone_number_id=pn, contato=contato,
+                                          nome_cifrado=cifrado, atualizado_em=_SEM_AGENDA))
+                elif cifrado and not atual.nome_cifrado:
+                    atual.nome_cifrado = cifrado
+            db.flush()
+
+    itens = list(vistos.items())
+    try:
+        gravar(itens)
+    except IntegrityError:
+        # outra entrega gravou o mesmo contato no mesmo instante (o histórico chega em dezenas de eventos juntos)
+        for item in itens:
+            try:
+                gravar([item])
+            except IntegrityError:
+                pass
 
 
 def lacrar(m: Mensagem, gs_user_id: int) -> None:
@@ -109,11 +237,52 @@ def conversas(db: Session, gs_user_id: int) -> list[dict[str, Any]]:
     nomes = {(m.phone_number_id, m.wa_id): _aberta(m).get("nome_perfil")
              for m in db.scalars(select(Mensagem).where(Mensagem.id.in_(recebidas)))}
     # o nome que ELA deu ao contato na agenda do celular vale mais que o do perfil dele (e o histórico vem sem nome)
-    agenda = {(c.phone_number_id, c.contato): cripto.decifrar_da_pessoa(gs_user_id, c.nome_cifrado)
-              for c in db.scalars(select(ContatoDaCaixa).where(ContatoDaCaixa.gs_user_id == gs_user_id))}
+    agenda = {(c["phone_number_id"], c["contato"]): c["nome"] for c in contatos(db, gs_user_id)}
     return [{"phone_number_id": m.phone_number_id, "wa_id": m.wa_id, "telefone": m.telefone,
+             "contato": m.telefone or m.wa_id,
              "nome": agenda.get((m.phone_number_id, m.telefone or m.wa_id)) or nomes.get((m.phone_number_id, m.wa_id)),
              "ultima": _aberta(m)} for m in linhas]
+
+
+def contatos(db: Session, gs_user_id: int) -> list[dict[str, Any]]:
+    """A lista dela: cada contato com o número, o nome e se está liberado. Os liberados primeiro, depois por nome."""
+    lista = [{"phone_number_id": c.phone_number_id, "contato": c.contato, "liberado": bool(c.liberado),
+              "nome": cripto.decifrar_da_pessoa(gs_user_id, c.nome_cifrado) if c.nome_cifrado else None}
+             for c in db.scalars(select(ContatoDaCaixa).where(ContatoDaCaixa.gs_user_id == gs_user_id))]
+    return sorted(lista, key=lambda c: (not c["liberado"], c["nome"] is None, _n(c["nome"]), c["contato"]))
+
+
+def liberar(db: Session, gs_user_id: int, phone_number_id: str | None, numero: Any, liberado: bool) -> dict[str, Any] | None:
+    """A DONA libera (ou tira a liberação de) um contato. `None` = o número não é dela, ou o contato não é um telefone.
+
+    Liberar vale dali em diante: a mensagem de antes não foi guardada. Tirar a liberação APAGA daqui o que estava
+    guardado da conversa (o que já foi ao help-desk fica lá: é o registro que ela quis deixar)."""
+    if phone_number_id is None:
+        dela = list(db.scalars(select(Conta).where(Conta.gs_user_id == gs_user_id, Conta.estado == "conectada")))
+        if len(dela) != 1:
+            return None
+        phone_number_id = dela[0].phone_number_id
+    elif conta_dela(db, gs_user_id, phone_number_id) is None:
+        return None
+    contato = chave(numero)
+    if len(contato.lstrip("+")) < 8:
+        return None
+    c = db.scalar(select(ContatoDaCaixa).where(
+        ContatoDaCaixa.gs_user_id == gs_user_id, ContatoDaCaixa.phone_number_id == phone_number_id,
+        ContatoDaCaixa.contato == contato))
+    if c is None:
+        c = ContatoDaCaixa(gs_user_id=gs_user_id, phone_number_id=phone_number_id, contato=contato,
+                           atualizado_em=_SEM_AGENDA)
+        db.add(c)
+    c.liberado = liberado
+    apagadas = 0
+    if not liberado:
+        apagadas = db.execute(delete(Mensagem).where(
+            Mensagem.gs_user_id == gs_user_id, Mensagem.phone_number_id == phone_number_id,
+            func.coalesce(Mensagem.telefone, Mensagem.wa_id) == contato)).rowcount
+    db.commit()
+    return {"phone_number_id": phone_number_id, "contato": contato, "liberado": liberado, "apagadas": apagadas,
+            "nome": cripto.decifrar_da_pessoa(gs_user_id, c.nome_cifrado) if c.nome_cifrado else None}
 
 
 def _n(t: Any) -> str:

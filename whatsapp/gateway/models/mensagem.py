@@ -20,7 +20,7 @@ anterior faria a tela do gestor dizer "enviada" sobre uma mensagem que o cliente
 
 from datetime import datetime
 
-from sqlalchemy import JSON, DateTime, Integer, String, Text, UniqueConstraint, func
+from sqlalchemy import JSON, Boolean, DateTime, Integer, String, Text, UniqueConstraint, func
 from sqlalchemy.orm import Mapped, mapped_column
 
 from gateway.core.db import Base
@@ -127,11 +127,15 @@ class Mensagem(Base):
 
 
 class ContatoDaCaixa(Base):
-    """O nome que a dona deu a um contato na agenda do celular (02/01/2027).
+    """Um contato do WhatsApp pessoal de alguém, e se ELA liberou o sistema a ler a conversa com ele (02/01/2027).
 
-    Na coexistência a Meta manda a agenda pelo `smb_app_state_sync`: UMA vez na conexão e, depois, a cada contato
-    criado, editado ou apagado. O histórico vem só com o número, então sem esta tabela a conversa não tem nome. Só o
-    nome é segredo (cifrado com a chave da dona); o número já está em claro em `wa_mensagens.telefone`.
+    Regra do dono: por padrão o sistema não lê nada do WhatsApp da pessoa. A mensagem de contato NÃO liberado não é
+    guardada (nem no evento cru): fica só esta linha, com o número e o nome, para ela achar o contato na lista e
+    liberar. Liberado (`liberado`), a conversa passa a ser guardada (cifrada) e vai ao help-desk que ela escolheu.
+
+    O nome é o da agenda do celular (a Meta manda pelo `smb_app_state_sync` na coexistência: UMA vez na conexão e,
+    depois, a cada contato criado, editado ou apagado) ou, na falta, o do perfil de quem escreveu. Fica cifrado com a
+    chave da dona; o número fica em claro, como em `wa_mensagens.telefone`.
     """
 
     __tablename__ = "wa_caixa_contatos"
@@ -142,6 +146,7 @@ class ContatoDaCaixa(Base):
     phone_number_id: Mapped[str] = mapped_column(String(40))
     #: o telefone como em `wa_mensagens.telefone` (+55…, com o 9); de outro país, só os dígitos
     contato: Mapped[str] = mapped_column(String(32))
-    nome_cifrado: Mapped[str] = mapped_column(Text)
+    nome_cifrado: Mapped[str | None] = mapped_column(Text, nullable=True)
     #: a hora da MUDANÇA na agenda (a Meta manda): evento atrasado não desfaz o mais novo
     atualizado_em: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    liberado: Mapped[bool] = mapped_column(Boolean, default=False, server_default="0")

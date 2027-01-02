@@ -208,7 +208,7 @@ async def avisar_caixa_pendentes(db: Session, limite: int = 200) -> int:
             db.commit()
             return 0
         corpo = {"mensagens": [{"id": m.id, "gs_user_id": m.gs_user_id, "phone_number_id": m.phone_number_id,
-                                "wa_id": m.wa_id} for m in pendentes]}
+                                "wa_id": m.wa_id, "contato": m.telefone or m.wa_id} for m in pendentes]}
         try:
             async with httpx.AsyncClient(timeout=60) as cliente:
                 r = await cliente.post(s.bff_url.rstrip("/") + CAMINHO_CAIXA, json=corpo,

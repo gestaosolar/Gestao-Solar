@@ -33,6 +33,7 @@ def conta(db):
               token_cifrado=cripto.cifrar("EAA-token-do-numero"), estado="conectada")
     db.add(c)
     db.commit()
+    caixa.liberar(db, DONA, PESSOAL, "5516988887777", True)   # o contato dos testes: a dona liberou (02/01/2027)
     return c
 
 
@@ -131,6 +132,7 @@ def test_pedir_uma_dela_e_uma_de_outra_nao_entrega_nenhuma(db, conta, cliente):
     _chega(db)
     db.add(Conta(phone_number_id="9999", waba_id="w2", gs_user_id=OUTRA, estado="conectada"))
     db.commit()
+    caixa.liberar(db, OUTRA, "9999", "5516988887777", True)
     _chega(db, numero="9999", wamid="wamid.O1", texto="da outra")
     ids = [m.id for m in db.scalars(select(Mensagem))]
     assert cliente.post(f"/interno/caixa/{DONA}/ler", json={"ids": ids}, headers=CHAVE).status_code == 404
@@ -258,21 +260,24 @@ def test_a_agenda_da_nome_a_conversa_do_historico_e_fica_cifrada(db, conta):
 
 
 def test_a_agenda_edita_apaga_e_ignora_o_evento_atrasado(db, conta):
-    _agenda(db, [("5516988887777", "Zé", "add", 100)])
-    _agenda(db, [("5516988887777", "José Fornecedor", "add", 200)])
-    _agenda(db, [("5516988887777", "Nome velho", "add", 150)])       # chegou atrasado: não desfaz
-    assert cripto.decifrar_da_pessoa(DONA, db.scalar(select(ContatoDaCaixa)).nome_cifrado) == "José Fornecedor"
-    _agenda(db, [("5516988887777", None, "remove", 300)])
-    assert db.scalar(select(ContatoDaCaixa)) is None
+    da_agenda = select(ContatoDaCaixa).where(ContatoDaCaixa.contato == "+5516955554444")
+    _agenda(db, [("5516955554444", "Zé", "add", 100)])
+    _agenda(db, [("5516955554444", "José Fornecedor", "add", 200)])
+    _agenda(db, [("5516955554444", "Nome velho", "add", 150)])       # chegou atrasado: não desfaz
+    assert cripto.decifrar_da_pessoa(DONA, db.scalar(da_agenda).nome_cifrado) == "José Fornecedor"
+    assert not db.scalar(da_agenda).liberado                           # estar na agenda não libera nada
+    _agenda(db, [("5516955554444", None, "remove", 300)])
+    assert db.scalar(da_agenda) is None
 
 
 def test_a_agenda_de_um_numero_que_nao_e_pessoal_e_descartada(db, conta):
-    _agenda(db, [("5516988887777", "Zé", "add", 100)], numero=DO_BOT)
-    assert db.scalar(select(ContatoDaCaixa)) is None
+    _agenda(db, [("5516955554444", "Zé", "add", 100)], numero=DO_BOT)
+    assert db.scalar(select(ContatoDaCaixa).where(ContatoDaCaixa.contato == "+5516955554444")) is None
 
 
 def test_a_busca_olha_a_caixa_inteira_e_so_a_da_dona(db, conta, cliente):
     for i in range(35):                                              # mais conversas que as 30 que o bot olhava
+        caixa.liberar(db, DONA, PESSOAL, f"55169888800{i:02d}", True)
         _historico(db, f"55169888800{i:02d}", ["bom dia", "segue o Protocolo 7781" if i == 0 else "tudo certo"])
     _agenda(db, [("5516988880000", "Zé da Huawei", "add", 100)])
     r = cliente.get(f"/interno/caixa/{DONA}/buscar", params={"palavras": "protocolo 7781"}, headers=CHAVE).json()
@@ -288,3 +293,140 @@ def test_a_busca_olha_a_caixa_inteira_e_so_a_da_dona(db, conta, cliente):
     # a caixa de outra pessoa: nada, a mesma resposta de caixa vazia
     assert cliente.get(f"/interno/caixa/{OUTRA}/buscar", params={"palavras": "protocolo"}, headers=CHAVE).json()["total_de_conversas"] == 0
     assert cliente.get(f"/interno/caixa/{DONA}/buscar", params={"palavras": "protocolo"}).status_code in (401, 403)
+
+
+# ── por padrão o sistema não lê nada: só o contato que a dona liberou (02/01/2027) ──────────
+
+OUTRO_CONTATO = "5516977770000"
+SO_DELA = "isto é conversa minha, ninguém liberou"
+
+
+def _de(contato, texto, wamid, nome="Amigo"):
+    return {"entry": [{"changes": [{"field": "messages", "value": {
+        "metadata": {"phone_number_id": PESSOAL},
+        "contacts": [{"wa_id": contato, "profile": {"name": nome}}],
+        "messages": [{"from": contato, "id": wamid, "timestamp": "1790000000", "type": "text",
+                      "text": {"body": texto}}]}}]}]}
+
+
+def test_a_mensagem_de_contato_nao_liberado_nao_toca_o_banco(db, conta):
+    evento = recebimento.guardar(db, _de(OUTRO_CONTATO, SO_DELA, "wamid.N1"))
+    # já no primeiro INSERT do evento cru, ANTES de processar: nem o texto, nem o nome, nem o número do contato
+    db.refresh(evento)
+    cru = json.dumps(evento.corpo, ensure_ascii=False)
+    assert SO_DELA not in cru and "Amigo" not in cru and OUTRO_CONTATO not in cru
+    recebimento.processar(db, evento)
+    assert db.scalar(select(Mensagem)) is None
+    assert caixa.conversas(db, DONA) == []
+    # fica o contato na lista dela, com o nome do perfil cifrado, não liberado
+    c = db.scalar(select(ContatoDaCaixa).where(ContatoDaCaixa.contato == "+5516977770000"))
+    assert c.gs_user_id == DONA and not c.liberado and "Amigo" not in (c.nome_cifrado or "")
+    assert [(x["nome"], x["liberado"]) for x in caixa.contatos(db, DONA) if x["contato"] == "+5516977770000"] == [("Amigo", False)]
+
+
+def test_liberar_vale_dali_em_diante_e_tirar_apaga_o_que_estava_guardado(db, conta, cliente):
+    recebimento.processar(db, recebimento.guardar(db, _de(OUTRO_CONTATO, "antes de liberar", "wamid.A1")))
+    r = cliente.put(f"/interno/caixa/{DONA}/contatos", json={"contato": "(16) 97777-0000", "liberado": True}, headers=CHAVE)
+    assert r.status_code == 200 and r.json()["contato"] == "+5516977770000" and r.json()["phone_number_id"] == PESSOAL
+    recebimento.processar(db, recebimento.guardar(db, _de(OUTRO_CONTATO, "depois de liberar", "wamid.A2")))
+    lidas = caixa.da_conversa(db, DONA, PESSOAL, OUTRO_CONTATO)
+    assert [m["texto"] for m in lidas] == ["depois de liberar"]            # o de antes não existe
+    r = cliente.put(f"/interno/caixa/{DONA}/contatos", json={"contato": OUTRO_CONTATO, "liberado": False}, headers=CHAVE)
+    assert r.json()["apagadas"] == 1 and caixa.da_conversa(db, DONA, PESSOAL, OUTRO_CONTATO) == []
+    recebimento.processar(db, recebimento.guardar(db, _de(OUTRO_CONTATO, "depois de tirar", "wamid.A3")))
+    assert caixa.da_conversa(db, DONA, PESSOAL, OUTRO_CONTATO) == []
+    assert caixa.da_conversa(db, DONA, PESSOAL, "5516988887777") == []     # a do outro contato liberado não foi tocada
+
+
+def test_historico_e_eco_so_entram_do_contato_liberado(db, conta):
+    corpo = {"entry": [{"changes": [
+        {"field": "history", "value": {"metadata": {"phone_number_id": PESSOAL}, "history": [{"threads": [
+            {"id": "5516988887777", "messages": [{"from": "5516988887777", "id": "wamid.L1", "timestamp": "1789000000",
+                                                  "type": "text", "text": {"body": "da garantia"}}]},
+            {"id": OUTRO_CONTATO, "messages": [{"from": OUTRO_CONTATO, "id": "wamid.L2", "timestamp": "1789000000",
+                                                "type": "text", "text": {"body": SO_DELA}}]}]}]}},
+        {"field": "smb_message_echoes", "value": {"metadata": {"phone_number_id": PESSOAL}, "message_echoes": [
+            {"from": "5516999990001", "to": OUTRO_CONTATO, "id": "wamid.L3", "timestamp": "1789000001",
+             "type": "text", "text": {"body": SO_DELA}}]}}]}]}
+    evento = recebimento.guardar(db, corpo)
+    db.refresh(evento)
+    cru = json.dumps(evento.corpo, ensure_ascii=False)
+    assert SO_DELA not in cru and "da garantia" in cru          # o liberado segue até o processamento, que o cifra
+    recebimento.processar(db, evento)
+    assert [m.wamid for m in db.scalars(select(Mensagem))] == ["wamid.L1"]
+    assert any(c["contato"] == "+5516977770000" and not c["liberado"] for c in caixa.contatos(db, DONA))
+
+
+def test_o_contato_liberado_sem_nome_na_agenda_ganha_o_nome_do_perfil(db, conta):
+    _chega(db)                                   # o contato liberado da fixture escreve: perfil "Fornecedor"
+    assert [(c["nome"], c["liberado"]) for c in caixa.contatos(db, DONA)] == [("Fornecedor", True)]
+    _agenda(db, [("5516988887777", "Zé da Huawei", "add", 100)])
+    assert caixa.contatos(db, DONA)[0]["nome"] == "Zé da Huawei"     # o nome que ELA deu vale mais
+
+
+def test_a_liberacao_tirada_entre_a_chegada_e_o_processamento_nao_guarda(db, conta):
+    evento = recebimento.guardar(db, _de("5516988887777", "chegou liberado", "wamid.T1"))
+    caixa.liberar(db, DONA, PESSOAL, "5516988887777", False)
+    recebimento.processar(db, evento)
+    assert db.scalar(select(Mensagem)) is None
+
+
+def test_se_o_filtro_falha_nada_do_numero_pessoal_e_guardado(db, conta, monkeypatch):
+    def quebrado(*a, **k):
+        raise RuntimeError("filtro quebrado")
+    monkeypatch.setattr(caixa, "_so_o_liberado", quebrado)
+    evento = recebimento.guardar(db, _de(OUTRO_CONTATO, SO_DELA, "wamid.F1"))
+    db.refresh(evento)
+    assert SO_DELA not in json.dumps(evento.corpo, ensure_ascii=False)
+    recebimento.processar(db, evento)
+    assert db.scalar(select(Mensagem)) is None
+
+
+def test_o_numero_do_bot_nao_passa_pelo_filtro(db, conta):
+    _chega(db, numero=DO_BOT, wamid="wamid.B7", texto="geração de ibitinga")
+    assert db.scalar(select(Mensagem)).texto == "geração de ibitinga" and db.scalar(select(ContatoDaCaixa).where(
+        ContatoDaCaixa.phone_number_id == DO_BOT)) is None
+
+
+def test_a_lista_e_a_liberacao_sao_so_da_dona(db, conta, cliente):
+    recebimento.processar(db, recebimento.guardar(db, _de(OUTRO_CONTATO, SO_DELA, "wamid.D1")))
+    assert cliente.get(f"/interno/caixa/{OUTRA}/contatos", headers=CHAVE).json() == []
+    # outra pessoa não libera contato no número da dona (nem sabe que ele existe)
+    r = cliente.put(f"/interno/caixa/{OUTRA}/contatos", headers=CHAVE,
+                    json={"phone_number_id": PESSOAL, "contato": OUTRO_CONTATO, "liberado": True})
+    assert r.status_code == 404
+    assert cliente.put(f"/interno/caixa/{OUTRA}/contatos", json={"contato": OUTRO_CONTATO, "liberado": True}, headers=CHAVE).status_code == 404
+    assert not db.scalar(select(ContatoDaCaixa).where(ContatoDaCaixa.contato == "+5516977770000")).liberado
+    assert cliente.put(f"/interno/caixa/{DONA}/contatos", json={"contato": "abc", "liberado": True}, headers=CHAVE).status_code == 404
+    assert cliente.get(f"/interno/caixa/{DONA}/contatos").status_code == 401
+    dela = cliente.get(f"/interno/caixa/{DONA}/contatos", headers=CHAVE).json()
+    assert [c["liberado"] for c in dela] == [True, False]                  # os liberados primeiro
+
+
+def test_o_contato_liberado_que_sai_da_agenda_segue_liberado(db, conta):
+    _agenda(db, [("5516988887777", "Zé da Huawei", "add", 100)])
+    _agenda(db, [("5516988887777", None, "remove", 200)])
+    c = db.scalar(select(ContatoDaCaixa).where(ContatoDaCaixa.contato == "+5516988887777"))
+    assert c.liberado and c.nome_cifrado is None
+
+
+async def test_o_aviso_ao_bff_leva_a_chave_do_contato(db, conta, monkeypatch):
+    recebimento.processar(db, recebimento.guardar(db, _de("551688887777", "sem o nono dígito", "wamid.K1")))
+    enviados = []
+
+    class Cliente:
+        def __init__(self, *a, **k): pass
+        async def __aenter__(self): return self
+        async def __aexit__(self, *a): pass
+        async def post(self, url, json, headers):
+            enviados.append(json)
+            class R:
+                def raise_for_status(self): pass
+                def json(self_): return {"tratadas": []}
+            return R()
+
+    monkeypatch.setattr(notificacao_bff.httpx, "AsyncClient", Cliente)
+    monkeypatch.setattr(notificacao_bff, "get_settings",
+                        lambda: type("S", (), {"bff_url": "http://bff", "whatsapp_chave_interna": "k"})())
+    await notificacao_bff.avisar_caixa_pendentes(db)
+    assert enviados[0]["mensagens"][0]["contato"] == "+5516988887777" and enviados[0]["mensagens"][0]["wa_id"] == "551688887777"

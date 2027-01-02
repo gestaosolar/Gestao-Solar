@@ -718,6 +718,26 @@ def caixa_mensagens(gs_user_id: int, phone_number_id: str, wa_id: str, antes: in
     return svc_caixa.mensagens(db, gs_user_id, phone_number_id, wa_id, antes=antes, limite=limite)
 
 
+@router.get("/caixa/{gs_user_id}/contatos", dependencies=[Depends(_porta)])
+def caixa_contatos(gs_user_id: int, db: Session = Depends(get_db)) -> list[dict]:
+    return svc_caixa.contatos(db, gs_user_id)
+
+
+class LiberarIn(BaseModel):
+    #: sem ele, o único número conectado dela
+    phone_number_id: str | None = None
+    contato: str = Field(min_length=1, max_length=40)
+    liberado: bool
+
+
+@router.put("/caixa/{gs_user_id}/contatos", dependencies=[Depends(_porta)])
+def caixa_liberar(gs_user_id: int, corpo: LiberarIn, db: Session = Depends(get_db)) -> dict:
+    r = svc_caixa.liberar(db, gs_user_id, corpo.phone_number_id, corpo.contato, corpo.liberado)
+    if r is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Contato não encontrado.")
+    return r
+
+
 @router.get("/caixa/{gs_user_id}/buscar", dependencies=[Depends(_porta)])
 def caixa_buscar(gs_user_id: int, palavras: str = "", contato: str = "", limite: int = 40,
                  db: Session = Depends(get_db)) -> dict:
