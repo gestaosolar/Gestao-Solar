@@ -73,8 +73,11 @@ DO_GESTOR = {"painel_clientes.py", "empresa.py", "empresa_dispositivos.py"}
 #: marca dele; as recusas da entrada só nomeiam esse destino.
 #: `app_meuwatt.py` (14/12/2026) só responde ao APP GS meuWatt: quem lê já está DENTRO do meuWatt, e a frase diz qual
 #: sessão venceu ou qual conta falta ligar.
+#: `interno_meuplano_whats.py` (14/12/2026: o meuPlano pede ao bot um WhatsApp para a pessoa) é a mesma porta da máquina:
+#: só o SERVIDOR do meuPlano chama, e o nome do produto está no endereço da rota, na origem do envio e no log do
+#: servidor. O `motivo` que volta ("Sem celular cadastrado no Gestão Solar.") não o nomeia.
 COM_MOTIVO = {"app_meuwatt.py", "billing.py", "meuwatt_webhook.py", "interno_sistemas.py", "interno_mapa_itens.py",
-              "interno_dispositivos.py", "interno_caixa.py"}
+              "interno_dispositivos.py", "interno_caixa.py", "interno_meuplano_whats.py"}
 
 PRODUTOS = ("meuwatt", "meuplano")
 

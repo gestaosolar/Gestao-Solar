@@ -71,13 +71,18 @@ def cenario(db, monkeypatch):
     for slot in ("slot-118", "slot-119"):
         insistencia.abrir(db, p.id, f"1:{slot}:T1", "parada", "ouro-fino", f"{slot}|T1", f"Ouro Fino · {slot}",
                           "/mw/inversor", AGORA - timedelta(hours=2))
+    # `abrir` carimba o último toque com o relógio de verdade, e AGORA é a hora em que o arquivo foi carregado: na
+    # suíte inteira o teste roda minutos depois, e "31 min depois de AGORA" deixava de ser 30 min depois do toque.
+    db.commit()
+    for a in db.scalars(select(AvisoInsistente)):
+        a.ultimo_em = AGORA
     db.commit()
     return p, mw, enviados
 
 
 async def test_repete_agrupado_so_no_app_e_espera_30_min(db, cenario):
     p, mw, enviados = cenario
-    assert await insistencia.repetir(db) == 0                     # acabou de abrir
+    assert await insistencia.repetir(db, agora=AGORA) == 0        # acabou de abrir
     assert await insistencia.repetir(db, agora=AGORA + timedelta(minutes=31)) == 1
     tokens, titulo, corpo, dados, cat = enviados[0]
     assert tokens == ["ExponentPushToken[app]"] and cat == "insistente"
