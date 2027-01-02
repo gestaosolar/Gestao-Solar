@@ -92,10 +92,10 @@ async def contatos(db: Session, gs_user_id: int) -> list[dict]:
 
 
 def numero_legivel(contato: str) -> str:
-    """`+5516988887777` → `+55 16 98888-7777`. O de outro país sai como veio."""
+    """`+5516988887777` → `+55 16 98888-7777`; o fixo `+551121103001` → `+55 11 2110-3001`. O de outro país sai como veio."""
     d = contato.lstrip("+")
-    if contato.startswith("+55") and len(d) == 13:
-        return f"+55 {d[2:4]} {d[4:9]}-{d[9:]}"
+    if contato.startswith("+55") and len(d) in (12, 13):
+        return f"+55 {d[2:4]} {d[4:-4]}-{d[-4:]}"
     return contato if contato.startswith("+") else f"+{d}"
 
 

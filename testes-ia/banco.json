@@ -5811,5 +5811,26 @@
      "processar_usina"
    ],
    "origem": "log #1247"
+ },
+ {
+  "frase": "Manda um e-mail para joao@cliente.com.br avisando que a visita em Ibitinga é amanhã às 9h",
+  "espera": [
+   "enviar_email"
+  ],
+  "origem": "e-mail a pedido 02/01/2027"
+ },
+ {
+  "frase": "Envia um email pro Kewyn pedindo o relatório da roçagem",
+  "espera": [
+   "enviar_email"
+  ],
+  "origem": "e-mail a pedido 02/01/2027"
+ },
+ {
+  "frase": "Todo dia às 18h me manda por e-mail a geração das usinas",
+  "espera": [
+   "criar_automacao"
+  ],
+  "origem": "e-mail a pedido 02/01/2027"
  }
 ]

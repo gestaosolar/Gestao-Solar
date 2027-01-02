@@ -20,7 +20,7 @@ import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
-from app.api.v1 import energia
+from app.api.v1 import energia, plants
 from app.core.db import get_db
 from app.core.security import criar_token, gerar_hash_senha
 from app.models.user import Perfil, User, UserPlantAccess
@@ -248,6 +248,9 @@ def cenario(db, dono, usinas, monkeypatch):
 
     monkeypatch.setattr(energia.vinculos, "cliente_meuwatt", _cliente)
     monkeypatch.setattr(energia, "hoje_na_usina", lambda: HOJE)
+    # A recusa da data futura mora em `plants._referencia_pedida`, que lê o relógio por `plants.hoje_na_usina`: sem
+    # fixá-lo aqui também (como em `test_energia_painel`), "2027-01-01" deixou de ser futuro quando o ano virou.
+    monkeypatch.setattr(plants, "hoje_na_usina", lambda: HOJE)
 
     http = TestClient(_aplicacao(db))
     token, _ = criar_token(dono.id)

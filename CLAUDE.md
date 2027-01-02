@@ -629,6 +629,17 @@ vai ter memória e instruções, por usuário". O plano (fases, perguntas e padr
   "Comandar equipamento não está liberado para você. Peça ao gerente da O&M (oem-gs › Bot do WhatsApp)". No banco de
   perguntas, o campo `diz` confere um trecho da RESPOSTA (`testes-ia/rodar.py`), além da ferramenta.
 
+### E-mail a pedido, pelo bot (02/01/2027)
+
+O dono: "quero que o bot tenha poder de enviar email por pedido do whats". `enviar_email`
+(`services/assistente_email.py`), só da equipe da O&M (gerente e técnico) e só com o Sim: o resumo do SISTEMA mostra os
+destinatários, o assunto, o texto inteiro e os anexos (os arquivos mandados no chat nos últimos 30 min, até 18 MB; acima,
+nada sai). Sai pela caixa do sistema (`canais.mandar_email`, `GS_SMTP_*`, `bot@gestao.solar`) com o NOME de quem pediu no
+remetente e no rodapé, e a resposta (`Reply-To`) vai ao e-mail do cadastro dela. O endereço é o que a pessoa disse; o
+nome de um colega da MESMA empresa vira o e-mail dele; fora isso, a IA pergunta. Até 10 destinatários por e-mail e 30
+e-mails por pessoa por dia (contados em memória). "Aceita" = o servidor de e-mail aceitou, não que chegou. O e-mail com
+horário ou que se repete é `criar_automacao`; a automação nunca usa esta ferramenta.
+
 ### Ensinar o bot: o procedimento vira página do wiki do meuPlano (10/12/2026)
 
 Plano e decisões provisórias: `docs/planos/2026-12-10-ensinar-o-bot-wiki.md`, §15. O pedido explícito ("ensina o bot:
